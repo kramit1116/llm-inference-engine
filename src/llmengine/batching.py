@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import torch
 
 from .generate import GenerationOutput
-from .kvcache import ContiguousKVCache
+from .kvcache import BlockManager, ContiguousKVCache, PagedKVCache
 from .model import Transformer
 from .sampler import GREEDY, SamplingParams, make_generator, sample
 
@@ -86,6 +86,8 @@ class Request:
     output: list[int] = field(default_factory=list)
     finish_reason: str | None = None
     slot: int | None = None
+    blocks: list[int] = field(default_factory=list)
+    preemptions: int = 0
     prefilled: int = 0
     arrival: float = 0.0
     first_token_at: float | None = None
@@ -99,12 +101,78 @@ class Request:
         return len(self.prompt) + self.max_new_tokens
 
 
+class ContiguousBackend:
+    """One preallocated max_len row per request slot (S2/S4 memory model)."""
+
+    def __init__(self, model: Transformer, max_batch: int, max_len: int) -> None:
+        self.cache = ContiguousKVCache(model.cfg, max_batch, max_len, dtype=model.embed_tokens.weight.dtype)
+        self.free_slots = list(range(max_batch))
+
+    def admit(self, req: Request) -> bool:
+        if not self.free_slots:
+            return False
+        req.slot = self.free_slots.pop(0)
+        return True
+
+    def ensure(self, req: Request, upto_tokens: int) -> bool:
+        return True  # the whole row is already reserved
+
+    def release(self, req: Request) -> None:
+        if req.slot is not None:
+            self.free_slots.append(req.slot)
+            req.slot = None
+
+    def bind(self, reqs: list[Request]) -> ContiguousKVCache:
+        self.cache.use_rows([r.slot for r in reqs if r.slot is not None])
+        return self.cache
+
+    @property
+    def free_units(self) -> int:
+        return len(self.free_slots)
+
+
+class PagedBackend:
+    """Blocks of ``block_size`` tokens allocated on demand (S5 memory model)."""
+
+    def __init__(self, model: Transformer, num_blocks: int, block_size: int = 16) -> None:
+        self.cache = PagedKVCache(model.cfg, num_blocks, block_size, dtype=model.embed_tokens.weight.dtype)
+        self.blocks = BlockManager(num_blocks, block_size)
+
+    def admit(self, req: Request) -> bool:
+        return True
+
+    def ensure(self, req: Request, upto_tokens: int) -> bool:
+        need = self.blocks.blocks_for(upto_tokens) - len(req.blocks)
+        if need > self.blocks.num_free:
+            return False
+        for _ in range(max(0, need)):
+            req.blocks.append(self.blocks.allocate())
+        return True
+
+    def release(self, req: Request) -> None:
+        for b in req.blocks:
+            self.blocks.release(b)
+        req.blocks = []
+
+    def bind(self, reqs: list[Request]) -> PagedKVCache:
+        self.cache.bind([r.blocks for r in reqs])
+        return self.cache
+
+    @property
+    def free_units(self) -> int:
+        return self.blocks.num_free
+
+
 class ContinuousEngine:
-    """S4: requests join and leave the running batch at every step.
+    """S4/S5: requests join and leave the running batch at every step.
 
     One ``step()`` does (1) one batched decode over all running requests and (2) prefill chunks for waiting
     requests, up to ``prefill_budget`` tokens in total. Chunking keeps a long prompt from stalling the
     decodes of everyone else for more than one chunk.
+
+    With a paged backend, memory can run out mid-flight. The newest request is then preempted: its blocks are
+    freed, and it goes back to the front of the waiting queue. When it is resumed, the prompt plus the tokens
+    it had already produced are prefilled again (recompute), and generation continues exactly where it was.
     """
 
     def __init__(
@@ -113,24 +181,40 @@ class ContinuousEngine:
         max_batch: int = 8,
         max_len: int = 512,
         prefill_budget: int = 64,
+        paged_blocks: int | None = None,
+        block_size: int = 16,
     ) -> None:
         self.model = model
         self.max_batch = max_batch
         self.max_len = max_len
         self.prefill_budget = prefill_budget
-        self.cache = ContiguousKVCache(model.cfg, max_batch, max_len, dtype=model.embed_tokens.weight.dtype)
-        self.free_slots = list(range(max_batch))
+        self.paged = paged_blocks is not None
+        self.backend: ContiguousBackend | PagedBackend = (
+            PagedBackend(model, paged_blocks, block_size)
+            if paged_blocks is not None
+            else ContiguousBackend(model, max_batch, max_len)
+        )
         self.waiting: deque[Request] = deque()
         self.prefilling: list[Request] = []
         self.running: list[Request] = []
         self.steps = 0
         self.decode_rows = 0
+        self.preemptions = 0
+        self.peak_running = 0
+
+    @property
+    def free_slots(self) -> list[int]:
+        assert isinstance(self.backend, ContiguousBackend)
+        return self.backend.free_slots
 
     def add(self, req: Request) -> None:
         if not req.prompt:
             raise ValueError("prompt must not be empty")
         if req.total_len > self.max_len:
             raise ValueError(f"request needs {req.total_len} tokens, engine max_len is {self.max_len}")
+        if isinstance(self.backend, PagedBackend):
+            if self.backend.blocks.blocks_for(req.total_len) > self.backend.blocks.num_blocks:
+                raise ValueError("request can never fit in the KV block pool")
         req.generator = make_generator(req.params.seed)
         req.arrival = time.perf_counter()
         self.waiting.append(req)
@@ -139,7 +223,7 @@ class ContinuousEngine:
         return bool(self.waiting or self.prefilling or self.running)
 
     def cancel(self, req: Request) -> None:
-        """Remove a request wherever it is and free its slot."""
+        """Remove a request wherever it is and free its memory."""
         for q in (self.waiting, self.prefilling, self.running):
             if req in q:
                 q.remove(req)
@@ -148,9 +232,7 @@ class ContinuousEngine:
     def _release(self, req: Request, reason: str) -> None:
         req.finish_reason = reason
         req.finished_at = time.perf_counter()
-        if req.slot is not None:
-            self.free_slots.append(req.slot)
-            req.slot = None
+        self.backend.release(req)
 
     def _emit(self, req: Request, logits_row: torch.Tensor) -> bool:
         """Sample a token for req. Returns True if the request finished."""
@@ -171,43 +253,77 @@ class ContinuousEngine:
             return True
         return False
 
+    def _preempt(self, victim: Request) -> None:
+        for q in (self.prefilling, self.running):
+            if victim in q:
+                q.remove(victim)
+        self.backend.release(victim)
+        victim.prefilled = 0
+        victim.preemptions += 1
+        self.preemptions += 1
+        self.waiting.appendleft(victim)
+
+    def _provision_decode(self) -> None:
+        """Make sure every running request has a block for the token it is about to write."""
+        for r in sorted(self.running, key=lambda x: x.arrival):
+            if r not in self.running:
+                continue  # preempted while serving an older request
+            upto = len(r.prompt) + len(r.output)
+            while not self.backend.ensure(r, upto):
+                candidates = self.prefilling + self.running
+                victim = max(candidates, key=lambda x: x.arrival)
+                self._preempt(victim)
+                if victim is r:
+                    break
+
     @torch.no_grad()
     def step(self) -> None:
         self.steps += 1
+        if self.paged:
+            self._provision_decode()
         # (1) decode all running requests in one batch
         if self.running:
-            rows = [r.slot for r in self.running if r.slot is not None]
             ids = torch.tensor([[r.next_input] for r in self.running])
             pos = torch.tensor([[len(r.prompt) + len(r.output) - 1] for r in self.running])
-            self.cache.use_rows(rows)
-            logits = self.model(ids, pos, self.cache)[:, 0]
-            self.decode_rows += len(rows)
+            cache = self.backend.bind(self.running)
+            logits = self.model(ids, pos, cache)[:, 0]
+            self.decode_rows += len(self.running)
             still = []
             for i, r in enumerate(self.running):
                 if not self._emit(r, logits[i]):
                     still.append(r)
             self.running = still
         # (2) prefill chunks within the token budget
-        budget = self.prefill_budget
-        while self.waiting and self.free_slots and len(self.prefilling) + len(self.running) < self.max_batch:
-            r = self.waiting.popleft()
-            r.slot = self.free_slots.pop(0)
+        while self.waiting and len(self.prefilling) + len(self.running) < self.max_batch:
+            r = self.waiting[0]
+            if not self.backend.admit(r):
+                break
+            self.waiting.popleft()
             self.prefilling.append(r)
+        budget = self.prefill_budget
+        progressed = False
         for r in list(self.prefilling):
             if budget <= 0:
                 break
-            n = min(budget, len(r.prompt) - r.prefilled)
-            chunk = r.prompt[r.prefilled : r.prefilled + n]
-            assert r.slot is not None
-            self.cache.use_rows([r.slot])
+            seq = r.prompt + r.output  # after a preemption this includes tokens already generated
+            n = min(budget, len(seq) - r.prefilled)
+            if not self.backend.ensure(r, r.prefilled + n):
+                continue  # not enough free blocks yet; wait for running requests to finish
+            chunk = seq[r.prefilled : r.prefilled + n]
+            cache = self.backend.bind([r])
             pos = torch.arange(r.prefilled, r.prefilled + n)[None]
-            logits = self.model(torch.tensor([chunk]), pos, self.cache)
+            logits = self.model(torch.tensor([chunk]), pos, cache)
             r.prefilled += n
             budget -= n
-            if r.prefilled == len(r.prompt):
+            progressed = True
+            if r.prefilled == len(seq):
                 self.prefilling.remove(r)
                 if not self._emit(r, logits[0, -1]):
                     self.running.append(r)
+        if not progressed and not self.running and len(self.prefilling) > 1:
+            # Several half-prefilled requests hold blocks and none can finish: give blocks back.
+            self._preempt(max(self.prefilling, key=lambda x: x.arrival))
+        self.peak_running = max(self.peak_running, len(self.running))
 
     def run_until_done(self) -> None:
         while self.has_work():

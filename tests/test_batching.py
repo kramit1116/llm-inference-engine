@@ -117,3 +117,70 @@ def test_chunked_prefill_does_not_block_decode(model):
     for _ in range(5):
         eng.step()
     assert len(short.output) >= n_before + 5  # one token per step while the long prompt is chunked in
+
+
+def _paged_run(model, reqs, blocks, **kw):
+    eng = ContinuousEngine(model, max_batch=kw.pop("max_batch", 8), max_len=96, paged_blocks=blocks, **kw)
+    for r in reqs:
+        eng.add(r)
+    eng.run_until_done()
+    return eng
+
+
+def test_paged_equals_unbatched_with_plenty_of_memory(model):
+    reqs = [Request(f"r{i}", p, 9) for i, p in enumerate(PROMPTS)]
+    eng = _paged_run(model, reqs, 64)
+    for r in reqs:
+        assert r.output == generate_cached(model, r.prompt, 9).token_ids
+    assert eng.preemptions == 0 and eng.backend.blocks.num_free == 64
+
+
+@pytest.mark.parametrize("blocks", [5, 6, 8])
+def test_preemption_by_recompute_keeps_outputs_identical(model, blocks):
+    prompts = [list(range(1, 30)), list(range(30, 52)), list(range(60, 70)), [7, 8, 9]]
+    reqs = [Request(f"r{i}", p, 24) for i, p in enumerate(prompts)]
+    eng = _paged_run(model, reqs, blocks, prefill_budget=16)
+    assert eng.preemptions > 0, "the pool was meant to be too small"
+    for r in reqs:
+        assert r.output == generate_cached(model, r.prompt, 24).token_ids, r.id
+        assert r.finish_reason == "length"
+    assert eng.backend.blocks.num_free == blocks  # no block leaked
+
+
+def test_preempted_seeded_sampling_still_matches(model):
+    p = SamplingParams(temperature=1.0, top_k=15, seed=11)
+    prompts = [list(range(1, 30)), list(range(30, 52)), list(range(60, 70))]
+    reqs = [Request(f"r{i}", pr, 20, p) for i, pr in enumerate(prompts)]
+    eng = _paged_run(model, reqs, 6, prefill_budget=16)
+    assert eng.preemptions > 0
+    for r in reqs:
+        assert r.output == generate_cached(model, r.prompt, 20, p).token_ids
+
+
+def test_request_larger_than_pool_is_rejected(model):
+    eng = ContinuousEngine(model, max_batch=2, max_len=96, paged_blocks=2)
+    with pytest.raises(ValueError, match="never fit"):
+        eng.add(Request("big", list(range(40)), 10))
+
+
+def test_paged_cancel_returns_blocks(model):
+    eng = ContinuousEngine(model, max_batch=4, max_len=96, paged_blocks=16)
+    a = Request("a", list(range(20)), 30)
+    eng.add(a)
+    for _ in range(4):
+        eng.step()
+    assert eng.backend.blocks.num_free < 16
+    eng.cancel(a)
+    assert eng.backend.blocks.num_free == 16
+
+
+def test_paged_fits_more_concurrent_requests_than_contiguous_at_equal_memory(model):
+    # Memory budget: 8 blocks x 16 tokens = 128 token slots. Contiguous rows reserve max_len=64 each.
+    reqs = lambda: [Request(f"r{i}", [1 + i, 2, 3, 4], 6) for i in range(8)]  # noqa: E731
+    contiguous = ContinuousEngine(model, max_batch=128 // 64, max_len=64)
+    paged = ContinuousEngine(model, max_batch=8, max_len=64, paged_blocks=8)
+    for e in (contiguous, paged):
+        for r in reqs():
+            e.add(r)
+        e.run_until_done()
+    assert contiguous.peak_running <= 2 and paged.peak_running >= 6
