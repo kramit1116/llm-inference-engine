@@ -23,7 +23,7 @@
 ## Next (measure stage)
 - Submit kaggle/real_checks through jobs/ (kaggle-submit), collect, put raw files in results/, fill every "pending" in README and docs (logit match on real weights, int8/int4 quality, speculative acceptance, model revision pins and checksums into scripts/download_weights.py and docs/checksums/).
 - Submit kaggle/vllm_compare (GPU). The GPU path of the engine has never run: fix what breaks (device placement in generate/speculative is CPU-only on purpose; the server and ContinuousEngine are plumbed).
-- CI: first run on claude/ci pending (Docker image build and compose smoke cannot run in the build session).
+- CI: green on claude/ci (run 49410750954: test + Docker image build and compose-style smoke). One of 3 daily pushes used on 2026-12-14.
 
 ## Known problems
 - huggingface.co is blocked in the build session: real-weight checks run in Kaggle (design 3.1).
