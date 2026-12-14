@@ -334,3 +334,47 @@ def test_after_a_fatal_engine_error_new_requests_fail_fast_and_queued_ones_are_r
         assert late.status_code == 503 and time.time() - t0 < 2  # fail fast, with a status that says why
         assert httpx.get(url + "/readyz").status_code == 503
         worker.engine.step = real_step  # type: ignore[method-assign]
+
+
+# --- review round 1, finding 2: a huge prompt must not stall the server ------------------------------------------
+
+
+def test_huge_prompt_is_rejected_quickly_and_health_stays_fast(srv):
+    url, _, _ = srv
+    big = "he" * 50_000
+    answers: dict[str, float] = {}
+
+    def post():
+        t0 = time.time()
+        r = httpx.post(url + "/v1/completions", json={"prompt": big, "max_tokens": 1}, timeout=60)
+        answers["status"], answers["took"] = r.status_code, time.time() - t0
+
+    t = threading.Thread(target=post)
+    t.start()
+    time.sleep(0.05)
+    t0 = time.time()
+    assert httpx.get(url + "/healthz", timeout=10).status_code == 200
+    health_took = time.time() - t0
+    t.join(60)
+    assert answers["status"] == 400 and answers["took"] < 2.0 and health_took < 1.0
+
+
+def test_long_word_inside_the_limit_is_tokenized_off_the_event_loop(bundle_dir):
+    with serve(bundle_dir) as (url, _, bundle):
+        limit = 128 * bundle.tokenizer.max_token_bytes
+        word = "he" * min(limit // 2, 600)  # long, but fewer than max_len tokens after merging
+        t0 = time.time()
+        r = httpx.post(url + "/v1/completions", json={"prompt": word, "max_tokens": 1}, timeout=30)
+        assert r.status_code in (200, 400)  # 400 only if it needs more than max_len tokens
+        assert time.time() - t0 < 5
+        assert httpx.get(url + "/healthz").status_code == 200
+
+
+def test_body_size_limit(bundle_dir):
+    with serve(bundle_dir) as (url, _, _):
+        body = b'{"prompt": "' + b"x" * 2_500_000 + b'"}'
+        r = httpx.post(
+            url + "/v1/completions", content=body, headers={"content-type": "application/json"}, timeout=30
+        )
+        assert r.status_code == 413
+        assert httpx.get(url + "/healthz").status_code == 200

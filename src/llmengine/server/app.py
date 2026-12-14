@@ -95,7 +95,9 @@ def tenant_of(request: Request) -> str:
     return request.headers.get("x-tenant", "default")[:64]
 
 
-def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 256) -> FastAPI:
+def create_app(
+    worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 256, max_body_bytes: int = 2_000_000
+) -> FastAPI:
     metrics = Metrics()
     tok = bundle.tokenizer
 
@@ -127,6 +129,10 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
 
     async def handle(request: Request, kind: str) -> Response:
         endpoint = "chat" if kind == "chat" else "completions"
+        declared = request.headers.get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > max_body_bytes:
+            metrics.requests.labels(endpoint, "invalid").inc()
+            return error(413, f"request body is larger than {max_body_bytes} bytes")
         try:
             raw = await request.json()
             body = (ChatRequest if kind == "chat" else CompletionRequest).model_validate(raw)
@@ -150,7 +156,19 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
         else:
             assert isinstance(body, CompletionRequest)
             text = body.prompt
-        prompt_ids = text if isinstance(text, list) else tok.encode(text)
+        if isinstance(text, str):
+            # No prompt of this many characters can fit: refuse before spending any time tokenizing it.
+            limit_chars = worker.engine.max_len * tok.max_token_bytes
+            if len(text) > limit_chars:
+                metrics.requests.labels(endpoint, "invalid").inc()
+                return error(
+                    400,
+                    f"prompt is {len(text)} characters; at most {limit_chars} can fit in {worker.engine.max_len} tokens",
+                )
+            # Pure-Python tokenizing must not block the event loop (streams in flight, health checks).
+            prompt_ids = await asyncio.to_thread(tok.encode, text)
+        else:
+            prompt_ids = text
         vocab = bundle.model.cfg.vocab_size
         if prompt_ids and not all(0 <= t < vocab for t in prompt_ids):
             metrics.requests.labels(endpoint, "invalid").inc()
