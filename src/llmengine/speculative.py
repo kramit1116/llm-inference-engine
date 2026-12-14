@@ -135,3 +135,11 @@ def generate_speculative(
                 return GenerationOutput(out, "stop"), stats
             if len(out) >= max_new_tokens:
                 return GenerationOutput(out, "length"), stats
+
+
+def expected_tokens_per_round(alpha: float, k: int) -> float:
+    """Expected tokens produced per target forward if each proposal is accepted independently with
+    probability alpha (Leviathan et al., eq. 1): (1 - alpha^(k+1)) / (1 - alpha)."""
+    if alpha >= 1.0:
+        return float(k + 1)
+    return (1 - alpha ** (k + 1)) / (1 - alpha)

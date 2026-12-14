@@ -1,0 +1,63 @@
+{
+  "commit": "512e10d",
+  "date": "2026-12-14T22:18:13+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 4,
+    "torch": "2.15.0+cu132"
+  },
+  "metrics": {
+    "rows": [
+      {
+        "acceptance_rate": 0.0,
+        "k": 2,
+        "speculative_s": 15.764690751999979,
+        "speedup": 0.44852823751731197,
+        "target_only_s": 7.070908958000018,
+        "temperature": 0.0,
+        "tokens_per_round_formula": 1.0,
+        "tokens_per_round_measured": 1.0
+      },
+      {
+        "acceptance_rate": 0.0,
+        "k": 4,
+        "speculative_s": 25.202652200000102,
+        "speedup": 0.28056209727006387,
+        "target_only_s": 7.070908958000018,
+        "temperature": 0.0,
+        "tokens_per_round_formula": 1.0,
+        "tokens_per_round_measured": 1.0
+      },
+      {
+        "acceptance_rate": 0.0,
+        "k": 2,
+        "speculative_s": 15.121867513000097,
+        "speedup": 0.49385662826233034,
+        "target_only_s": 7.468034502999899,
+        "temperature": 1.0,
+        "tokens_per_round_formula": 1.0,
+        "tokens_per_round_measured": 1.0
+      },
+      {
+        "acceptance_rate": 0.0,
+        "k": 4,
+        "speculative_s": 27.09251676200006,
+        "speedup": 0.2756493451163813,
+        "target_only_s": 7.468034502999899,
+        "temperature": 1.0,
+        "tokens_per_round_formula": 1.0,
+        "tokens_per_round_measured": 1.0
+      }
+    ]
+  },
+  "model": "smollm2-360m + smollm2-135m (shapes; unrelated random weights)",
+  "name": "s8_speculative",
+  "params": {
+    "new_tokens": 32,
+    "prompts": 4
+  },
+  "weights": "random"
+}

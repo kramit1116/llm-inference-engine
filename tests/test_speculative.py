@@ -123,3 +123,10 @@ def test_invalid_arguments(pair):
         generate_speculative(target, draft, [], 5)
     with pytest.raises(ValueError):
         generate_speculative(target, draft, [1], 5, k=0)
+
+
+def test_expected_tokens_formula():
+    from llmengine.speculative import expected_tokens_per_round as e
+
+    assert e(0.0, 4) == 1.0 and e(1.0, 4) == 5.0
+    assert abs(e(0.5, 2) - 1.75) < 1e-12  # 1 + 0.5 + 0.25
