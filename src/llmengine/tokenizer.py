@@ -122,7 +122,9 @@ class BPETokenizer:
 
     # ----------------------------------------------------------------- decode
     def token_bytes(self, token_id: int) -> bytes:
-        tok = self.inv_vocab[token_id]
+        tok = self.inv_vocab.get(token_id)
+        if tok is None:  # ids the model can output but the tokenizer does not define (padded embedding rows)
+            return b""
         if tok in self.added:
             return tok.encode("utf-8")
         return bytes(self.u2b[c] for c in tok)

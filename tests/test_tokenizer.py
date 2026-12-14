@@ -85,3 +85,11 @@ def test_incremental_detokenizer_recovers_from_invalid_bytes(pair):
 def test_rejects_unsupported_models():
     with pytest.raises(ValueError, match="unsupported"):
         BPETokenizer.from_json({"model": {"type": "Unigram"}})
+
+
+def test_ids_outside_the_vocabulary_decode_to_nothing(pair):
+    _, ours = pair
+    assert ours.token_bytes(10**6) == b""
+    d = IncrementalDetokenizer(ours)
+    assert d.push(10**6) == "" and d.flush() == ""
+    assert ours.decode([ours.encode("a")[0], 10**6]) == "a"
