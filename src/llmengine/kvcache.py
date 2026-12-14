@@ -49,7 +49,7 @@ class ContiguousKVCache:
         self._pos = torch.zeros(batch, 1, dtype=torch.long, device=device)
 
     def use_rows(self, rows: list[int] | torch.Tensor | None) -> None:
-        self.rows = None if rows is None else torch.as_tensor(rows, dtype=torch.long)
+        self.rows = None if rows is None else torch.as_tensor(rows, dtype=torch.long, device=self.k[0].device)
 
     def set_positions(self, positions: torch.Tensor) -> None:
         """Absolute positions (B, T) of the tokens about to be written; B matches the selected rows."""
@@ -169,6 +169,7 @@ class PagedKVCache:
         self.v = [torch.zeros(shape, dtype=dtype, device=device) for _ in range(cfg.num_layers)]
         self.block_size = block_size
         self.num_blocks = num_blocks
+        self.device = torch.device(device)
         self._tables: list[list[int]] = []
         self.visible_len = 0
 
@@ -182,6 +183,7 @@ class PagedKVCache:
         table = torch.zeros(len(self._tables), width, dtype=torch.long)
         for i, t in enumerate(self._tables):
             table[i, : len(t)] = torch.tensor(t, dtype=torch.long)
+        table = table.to(self.device)
         blk = positions // bs
         if int(blk.max()) >= width:
             raise IndexError("position beyond the blocks allocated to a sequence")

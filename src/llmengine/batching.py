@@ -107,7 +107,8 @@ class ContiguousBackend:
     """One preallocated max_len row per request slot (S2/S4 memory model)."""
 
     def __init__(self, model: Transformer, max_batch: int, max_len: int) -> None:
-        self.cache = ContiguousKVCache(model.cfg, max_batch, max_len, dtype=model.embed_tokens.weight.dtype)
+        w = model.embed_tokens.weight
+        self.cache = ContiguousKVCache(model.cfg, max_batch, max_len, dtype=w.dtype, device=w.device)
         self.free_slots = list(range(max_batch))
 
     def admit(self, req: Request) -> bool:
@@ -143,7 +144,8 @@ class PagedBackend:
         block_size: int = 16,
         prefix_cache: bool = False,
     ) -> None:
-        self.cache = PagedKVCache(model.cfg, num_blocks, block_size, dtype=model.embed_tokens.weight.dtype)
+        w = model.embed_tokens.weight
+        self.cache = PagedKVCache(model.cfg, num_blocks, block_size, dtype=w.dtype, device=w.device)
         self.blocks = BlockManager(num_blocks, block_size)
         self.prefix_cache = prefix_cache
         self.lookup_blocks = 0
@@ -235,6 +237,7 @@ class ContinuousEngine:
         prefix_cache: bool = False,
     ) -> None:
         self.model = model
+        self.device = model.embed_tokens.weight.device
         self.max_batch = max_batch
         self.max_len = max_len
         self.prefill_budget = prefill_budget
@@ -333,8 +336,10 @@ class ContinuousEngine:
             self._provision_decode()
         # (1) decode all running requests in one batch
         if self.running:
-            ids = torch.tensor([[r.next_input] for r in self.running])
-            pos = torch.tensor([[len(r.prompt) + len(r.output) - 1] for r in self.running])
+            ids = torch.tensor([[r.next_input] for r in self.running], device=self.device)
+            pos = torch.tensor(
+                [[len(r.prompt) + len(r.output) - 1] for r in self.running], device=self.device
+            )
             cache = self.backend.bind(self.running)
             logits = self.model(ids, pos, cache)[:, 0]
             self.decode_rows += len(self.running)
@@ -361,8 +366,8 @@ class ContinuousEngine:
                 continue  # not enough free blocks yet; wait for running requests to finish
             chunk = seq[r.prefilled : r.prefilled + n]
             cache = self.backend.bind([r])
-            pos = torch.arange(r.prefilled, r.prefilled + n)[None]
-            logits = self.model(torch.tensor([chunk]), pos, cache)
+            pos = torch.arange(r.prefilled, r.prefilled + n, device=self.device)[None]
+            logits = self.model(torch.tensor([chunk], device=self.device), pos, cache)
             r.prefilled += n
             budget -= n
             progressed = True

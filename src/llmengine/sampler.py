@@ -65,6 +65,8 @@ def sample(logits: torch.Tensor, p: SamplingParams, generator: torch.Generator |
     if p.greedy:
         return int(logits.argmax().item())
     probs = filtered_probs(logits, p)
+    if generator is not None:  # per-request generators live on the CPU (reproducible across devices)
+        probs = probs.cpu()
     return int(torch.multinomial(probs, 1, generator=generator).item())
 
 

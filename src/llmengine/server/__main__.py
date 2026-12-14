@@ -20,6 +20,10 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--threads", type=int, default=0, help="torch threads (0 = library default)")
+    ap.add_argument(
+        "--device", default="cpu", help="cpu or cuda (the GPU path is untested until the Kaggle run)"
+    )
+    ap.add_argument("--dtype", default="float32", choices=["float32", "float16", "bfloat16"])
     ap.add_argument("--max-batch", type=int, default=8)
     ap.add_argument("--max-len", type=int, default=1024)
     ap.add_argument("--prefill-budget", type=int, default=128)
@@ -34,6 +38,7 @@ def main() -> None:
     if a.threads:
         torch.set_num_threads(a.threads)
     bundle = load_bundle(a.model_dir)
+    bundle.model.to(device=a.device, dtype=getattr(torch, a.dtype))
     engine = ContinuousEngine(
         bundle.model, a.max_batch, a.max_len, a.prefill_budget,
         paged_blocks=a.kv_blocks or None, prefix_cache=a.prefix_cache,
