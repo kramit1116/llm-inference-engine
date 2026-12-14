@@ -1,0 +1,13 @@
+{
+  "id": "REPLACE_WITH_KAGGLE_USERNAME/llm-engine-real-checks",
+  "title": "llm engine real checks",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": ["REPLACE_WITH_KAGGLE_USERNAME/llm-inference-engine-src"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

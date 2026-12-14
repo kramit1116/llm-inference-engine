@@ -1,0 +1,13 @@
+{
+  "id": "REPLACE_WITH_KAGGLE_USERNAME/llm-engine-vllm-compare",
+  "title": "llm engine vllm compare",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": ["REPLACE_WITH_KAGGLE_USERNAME/llm-inference-engine-src"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

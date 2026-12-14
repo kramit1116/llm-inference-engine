@@ -24,7 +24,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--target-dir")
     ap.add_argument("--draft-dir")
-    ap.add_argument("--prompts-file", help="text file, one prompt per line (token ids, space separated)")
+    ap.add_argument("--text", help="text file; prompts are 32-token windows of it (needed with real weights)")
     ap.add_argument("--new-tokens", type=int, default=32)
     ap.add_argument("--ks", type=int, nargs="+", default=[2, 4])
     ap.add_argument("--temps", type=float, nargs="+", default=[0.0, 1.0])
@@ -42,8 +42,14 @@ def main() -> None:
         weights, label = "random", "smollm2-360m + smollm2-135m (shapes; unrelated random weights)"
     vocab = target.cfg.vocab_size
     g = torch.Generator().manual_seed(0)
-    if a.prompts_file:
-        prompts = [list(map(int, ln.split())) for ln in open(a.prompts_file) if ln.strip()][: a.n_prompts]
+    if a.text:
+        from llmengine.tokenizer import BPETokenizer
+
+        ids = BPETokenizer.from_file(f"{a.target_dir}/tokenizer.json").encode(
+            open(a.text, encoding="utf-8").read()
+        )
+        step = max(1, (len(ids) - 32) // a.n_prompts)
+        prompts = [ids[i * step : i * step + 32] for i in range(a.n_prompts)]
     else:
         prompts = [torch.randint(0, vocab, (24,), generator=g).tolist() for _ in range(a.n_prompts)]
     rows = []
