@@ -16,6 +16,10 @@ from ..batching import ContinuousEngine, Request
 from ..sampler import SamplingParams
 
 
+class WorkerDead(Exception):
+    """The engine thread has stopped after an unexpected error; nothing more can be served."""
+
+
 class QueueFull(Exception):
     def __init__(self, reason: str, retry_after: int) -> None:
         super().__init__(reason)
@@ -124,8 +128,9 @@ class EngineWorker:
     # ------------------------------------------------------------- called from the HTTP thread
     def submit(self, job: Job) -> None:
         with self.lock:
-            if job.cost > self.engine.max_len:
-                raise ValueError(f"request needs {job.cost} tokens, the limit is {self.engine.max_len}")
+            if self.error is not None:  # fail fast: nobody is going to run this request
+                raise WorkerDead(f"the engine stopped: {self.error!r}")
+            self.engine.check_fits(job.cost)  # ValueError: too long for max_len or for the KV block pool
             if self.queue.count >= self.limits.max_waiting:
                 raise QueueFull("too many waiting requests", self._retry_after())
             if self.queue.waiting_tokens + job.cost > self.limits.max_waiting_tokens:
@@ -201,11 +206,17 @@ class EngineWorker:
             def on_token(tok: int, j: Job = job) -> None:
                 j.on_event("token", tok)
 
-            req = Request(job.id, job.prompt, job.max_new_tokens, job.params, job.stop_ids, on_token=on_token)
+            try:  # a request the engine refuses fails alone; it must not take the engine thread down
+                req = Request(
+                    job.id, job.prompt, job.max_new_tokens, job.params, job.stop_ids, on_token=on_token
+                )
+                self.engine.add(req)
+            except Exception as exc:
+                job.on_event("rejected", f"{type(exc).__name__}: {exc}")
+                continue
             job.request = req
             job.engine_admitted_at = time.perf_counter()
             self.active[job.id] = job
-            self.engine.add(req)
             req.arrival = job.submitted_at  # latency is counted from submission, not from engine admission
 
     def _finish(self, job: Job) -> None:
@@ -229,7 +240,14 @@ class EngineWorker:
                     self.wake.wait(timeout=0.05)
                     self.wake.clear()
         except BaseException as exc:  # make the failure visible instead of silently stopping
-            self.error = exc
-            for job in list(self.active.values()):
+            with self.lock:
+                self.error = exc  # from now on submit() refuses new work
+                waiting = []
+                while (queued := self.queue.pop()) is not None:
+                    waiting.append(queued)
+            for job in [
+                *self.active.values(),
+                *waiting,
+            ]:  # nobody may be left waiting for an engine that is gone
                 job.on_event("error", repr(exc))
             raise

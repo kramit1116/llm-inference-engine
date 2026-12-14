@@ -244,3 +244,93 @@ def test_prompt_may_be_a_list_of_token_ids(srv):
         url + "/v1/completions", json={"prompt": "Hello, world", "max_tokens": 6, "temperature": 0}
     ).json()
     assert a["choices"][0]["text"] == b["choices"][0]["text"] and a["usage"] == b["usage"]
+
+
+# --- review round 1, finding 1: one bad request must never take the service down ---
+
+
+def _still_serves(url: str) -> None:
+    r = httpx.post(
+        url + "/v1/completions", json={"prompt": "Hello", "max_tokens": 3, "temperature": 0}, timeout=20
+    )
+    assert r.status_code == 200 and r.json()["usage"]["completion_tokens"] == 3
+    assert httpx.get(url + "/readyz").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"prompt": [10**8], "max_tokens": 4},  # id outside the vocabulary
+        {"prompt": [-1, 5], "max_tokens": 4},  # negative id
+        {"prompt": "Hi", "max_tokens": 2, "seed": 2**64, "temperature": 1},  # seed outside 64 bits
+        {"prompt": "Hi", "max_tokens": 2, "seed": -1, "temperature": 1},
+    ],
+)
+def test_malformed_requests_get_400_and_the_service_keeps_serving(bundle_dir, body):
+    with serve(bundle_dir, paged_blocks=40) as (url, worker, _):
+        r = httpx.post(url + "/v1/completions", json=body, timeout=20)
+        assert r.status_code == 400 and "message" in r.json()["error"]
+        _still_serves(url)
+        assert worker.error is None
+
+
+def test_request_larger_than_the_kv_pool_is_a_400_not_a_dead_engine(bundle_dir):
+    with serve(bundle_dir, paged_blocks=4) as (url, worker, _):  # 4 blocks = 64 tokens, max_len is 128
+        r = httpx.post(url + "/v1/completions", json={"prompt": "Hello", "max_tokens": 100}, timeout=20)
+        assert r.status_code == 400 and "KV block pool" in r.json()["error"]["message"]
+        _still_serves(url)
+
+
+def test_engine_refusing_one_request_fails_only_that_request(bundle_dir):
+    with serve(bundle_dir) as (url, worker, _):
+        real_add = worker.engine.add
+
+        def picky(req):
+            if req.max_new_tokens == 7:
+                raise RuntimeError("refused on purpose")
+            real_add(req)
+
+        worker.engine.add = picky  # type: ignore[method-assign]
+        r = httpx.post(url + "/v1/completions", json={"prompt": "Hello", "max_tokens": 7}, timeout=20)
+        assert r.status_code == 400 and "refused on purpose" in r.json()["error"]["message"]
+        worker.engine.add = real_add  # type: ignore[method-assign]
+        _still_serves(url)
+        assert worker.error is None and not worker.active
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_after_a_fatal_engine_error_new_requests_fail_fast_and_queued_ones_are_released(bundle_dir):
+    with serve(bundle_dir, max_batch=1, step_delay=0.05) as (url, worker, _):
+        real_step = worker.engine.step
+        calls = {"n": 0}
+
+        def boom():
+            calls["n"] += 1
+            if calls["n"] >= 3:
+                raise RuntimeError("injected")
+            real_step()
+
+        worker.engine.step = boom  # type: ignore[method-assign]
+        results: list[httpx.Response] = []
+
+        def call():
+            results.append(
+                httpx.post(
+                    url + "/v1/completions",
+                    json={"prompt": "Hello", "max_tokens": 50, "ignore_eos": True},
+                    timeout=30,
+                )
+            )
+
+        threads = [threading.Thread(target=call) for _ in range(3)]  # one runs, two wait in the fair queue
+        for t in threads:
+            t.start()
+            time.sleep(0.05)
+        for t in threads:
+            t.join(30)
+        assert len(results) == 3 and all(r.status_code == 500 for r in results)  # nobody hangs
+        t0 = time.time()
+        late = httpx.post(url + "/v1/completions", json={"prompt": "Hello", "max_tokens": 3}, timeout=10)
+        assert late.status_code == 503 and time.time() - t0 < 2  # fail fast, with a status that says why
+        assert httpx.get(url + "/readyz").status_code == 503
+        worker.engine.step = real_step  # type: ignore[method-assign]

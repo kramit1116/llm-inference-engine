@@ -20,7 +20,7 @@ from ..sampler import SamplingParams
 from ..tokenizer import IncrementalDetokenizer
 from .bundle import Bundle
 from .metrics import Metrics
-from .scheduler import EngineWorker, Job, QueueFull
+from .scheduler import EngineWorker, Job, QueueFull, WorkerDead
 
 log = logging.getLogger("llmengine.request")
 
@@ -36,7 +36,7 @@ class _Common(BaseModel):
     temperature: float = Field(default=1.0, ge=0)
     top_p: float = Field(default=1.0, gt=0, le=1)
     top_k: int = Field(default=0, ge=0)  # extension, like vLLM
-    seed: int | None = None
+    seed: int | None = Field(default=None, ge=0, lt=2**63)
     ignore_eos: bool = False  # extension (as in vLLM): keep generating past the end-of-sequence token
     stop: str | list[str] | None = None
     stream: bool = False
@@ -151,6 +151,10 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
             assert isinstance(body, CompletionRequest)
             text = body.prompt
         prompt_ids = text if isinstance(text, list) else tok.encode(text)
+        vocab = bundle.model.cfg.vocab_size
+        if prompt_ids and not all(0 <= t < vocab for t in prompt_ids):
+            metrics.requests.labels(endpoint, "invalid").inc()
+            return error(400, f"token ids must be in [0, {vocab})")
         if not prompt_ids:
             metrics.requests.labels(endpoint, "invalid").inc()
             return error(400, "empty prompt")
@@ -180,6 +184,9 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
         except ValueError as exc:
             metrics.requests.labels(endpoint, "invalid").inc()
             return error(400, str(exc))
+        except WorkerDead as exc:
+            metrics.requests.labels(endpoint, "unavailable").inc()
+            return error(503, str(exc)[:200], "server_error", {"Retry-After": "30"})
 
         created = int(time.time())
         detok = IncrementalDetokenizer(tok)
@@ -208,6 +215,10 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
                         reason = "stop" if val == "stop" else "length"
                         state["finish"] = reason
                         yield tail, reason
+                        return
+                    elif ev == "rejected":  # the engine refused this one request; it keeps serving others
+                        state["finish"], state["message"] = "rejected", str(val)
+                        yield "", "rejected"
                         return
                     else:
                         state["finish"] = "error"
@@ -281,8 +292,9 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
                 if kind == "chat":
                     yield f"data: {json.dumps(chunk('', None, first=True))}\n\n"
                 async for text, finish in pieces():
-                    if finish == "error":
-                        yield f"data: {json.dumps({'error': {'message': 'engine failure'}})}\n\n"
+                    if finish in ("error", "rejected"):
+                        message = state.get("message", "engine failure")
+                        yield f"data: {json.dumps({'error': {'message': message}})}\n\n"
                         break
                     if text or finish:
                         yield f"data: {json.dumps(chunk(text, finish))}\n\n"
@@ -298,6 +310,8 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
         reason = "length"
         async for text, finish in pieces():
             parts.append(text)
+            if finish == "rejected":
+                return error(400, state["message"])
             if finish == "error":
                 return error(500, "engine failure", "server_error")
             if finish:

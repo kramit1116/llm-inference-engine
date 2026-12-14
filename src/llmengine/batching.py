@@ -260,14 +260,22 @@ class ContinuousEngine:
         assert isinstance(self.backend, ContiguousBackend)
         return self.backend.free_slots
 
+    def check_fits(self, total_tokens: int) -> None:
+        """Raise ValueError if a request of this many tokens (prompt + new) can never be served."""
+        if total_tokens > self.max_len:
+            raise ValueError(f"request needs {total_tokens} tokens, engine max_len is {self.max_len}")
+        if isinstance(self.backend, PagedBackend):
+            need = self.backend.blocks.blocks_for(total_tokens)
+            if need > self.backend.blocks.num_blocks:
+                raise ValueError(
+                    f"request can never fit in the KV block pool ({need} blocks needed, "
+                    f"{self.backend.blocks.num_blocks} exist)"
+                )
+
     def add(self, req: Request) -> None:
         if not req.prompt:
             raise ValueError("prompt must not be empty")
-        if req.total_len > self.max_len:
-            raise ValueError(f"request needs {req.total_len} tokens, engine max_len is {self.max_len}")
-        if isinstance(self.backend, PagedBackend):
-            if self.backend.blocks.blocks_for(req.total_len) > self.backend.blocks.num_blocks:
-                raise ValueError("request can never fit in the KV block pool")
+        self.check_fits(req.total_len)
         req.generator = make_generator(req.params.seed)
         req.arrival = time.perf_counter()
         self.waiting.append(req)
