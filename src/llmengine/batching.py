@@ -46,6 +46,7 @@ def generate_static(
     done = [False] * b
     pos = lens.clone()
     computed = wasted = 0
+    prefill_done_at = time.perf_counter()
     prompt_tokens_computed = b * maxlen
     prompt_tokens_real = int(lens.sum())
     for step in range(max_new_tokens):
@@ -67,6 +68,7 @@ def generate_static(
         "decode_rows_computed": float(computed),
         "decode_rows_wasted": float(wasted),
         "prompt_padding_tokens": float(prompt_tokens_computed - prompt_tokens_real),
+        "prefill_done_at": prefill_done_at,
     }
     return [GenerationOutput(o, r) for o, r in zip(outs, reasons, strict=True)], stats
 
