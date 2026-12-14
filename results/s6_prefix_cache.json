@@ -1,0 +1,190 @@
+{
+  "commit": "2bc5191",
+  "date": "2026-12-14T22:11:55+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 4,
+    "torch": "2.15.0+cu132"
+  },
+  "metrics": {
+    "rows": [
+      {
+        "cache_off": {
+          "block_hit_rate": 0.0,
+          "decode_rows_per_step": 2.864,
+          "evictions": 0,
+          "latency_s": {
+            "max": 12.118442347503787,
+            "mean": 7.908421000616907,
+            "median": 7.978271507129648,
+            "min": 2.664097111380215,
+            "n": 24.0,
+            "p95": 11.533727918216822
+          },
+          "preemptions": 0,
+          "prompt_tokens_from_cache": 0,
+          "prompt_tokens_total": 6606,
+          "throughput_tok_s": 19.089649225668637,
+          "ttft_s": {
+            "max": 10.610781107574667,
+            "mean": 5.484546844950235,
+            "median": 6.1787739301780675,
+            "min": 0.6926070947520202,
+            "n": 24.0,
+            "p95": 9.699571851636689
+          },
+          "wall_s": 20.010844383999938
+        },
+        "cache_on": {
+          "block_hit_rate": 0.9625668449197861,
+          "decode_rows_per_step": 2.486111111111111,
+          "evictions": 0,
+          "latency_s": {
+            "max": 2.2421860467520673,
+            "mean": 1.096691073283542,
+            "median": 1.060479831199359,
+            "min": 0.41561570281601234,
+            "n": 24.0,
+            "p95": 1.7336994073928054
+          },
+          "preemptions": 0,
+          "prompt_tokens_from_cache": 5760,
+          "prompt_tokens_total": 6606,
+          "throughput_tok_s": 40.01385979544928,
+          "ttft_s": {
+            "max": 0.7379998473802516,
+            "mean": 0.20311095520024955,
+            "median": 0.15544344640397867,
+            "min": 0.08373679981605164,
+            "n": 24.0,
+            "p95": 0.4874187444818521
+          },
+          "wall_s": 9.546692119999989
+        },
+        "shared_fraction": 1.0
+      },
+      {
+        "cache_off": {
+          "block_hit_rate": 0.0,
+          "decode_rows_per_step": 3.05,
+          "evictions": 0,
+          "latency_s": {
+            "max": 10.887790496207117,
+            "mean": 7.249261571446539,
+            "median": 6.600589113685146,
+            "min": 2.5583595743801197,
+            "n": 24.0,
+            "p95": 10.818119150603582
+          },
+          "preemptions": 0,
+          "prompt_tokens_from_cache": 0,
+          "prompt_tokens_total": 6679,
+          "throughput_tok_s": 20.70777636295165,
+          "ttft_s": {
+            "max": 9.805190189880705,
+            "mean": 4.922699725779911,
+            "median": 4.456038220160167,
+            "min": 0.631419313752076,
+            "n": 24.0,
+            "p95": 9.302731724953846
+          },
+          "wall_s": 18.833504532999996
+        },
+        "cache_on": {
+          "block_hit_rate": 0.9009009009009009,
+          "decode_rows_per_step": 4.632911392405063,
+          "evictions": 0,
+          "latency_s": {
+            "max": 5.275561978788346,
+            "mean": 3.579172515529933,
+            "median": 3.392962010846418,
+            "min": 1.986796812380362,
+            "n": 24.0,
+            "p95": 5.030613201586959
+          },
+          "preemptions": 0,
+          "prompt_tokens_from_cache": 3200,
+          "prompt_tokens_total": 6679,
+          "throughput_tok_s": 33.156537331560884,
+          "ttft_s": {
+            "max": 2.7029738628807536,
+            "mean": 1.2580943733632732,
+            "median": 1.1391594061415162,
+            "min": 0.4704739147521195,
+            "n": 24.0,
+            "p95": 1.8750311542630813
+          },
+          "wall_s": 11.762386286000037
+        },
+        "shared_fraction": 0.5
+      },
+      {
+        "cache_off": {
+          "block_hit_rate": 0.0,
+          "decode_rows_per_step": 3.3333333333333335,
+          "evictions": 0,
+          "latency_s": {
+            "max": 12.145310841331138,
+            "mean": 7.8101175337556485,
+            "median": 9.011989910005354,
+            "min": 2.2170313302904106,
+            "n": 24.0,
+            "p95": 11.099338974939089
+          },
+          "preemptions": 0,
+          "prompt_tokens_from_cache": 0,
+          "prompt_tokens_total": 6581,
+          "throughput_tok_s": 23.031254146106136,
+          "ttft_s": {
+            "max": 8.654295094841927,
+            "mean": 5.179781052838972,
+            "median": 5.981532322325165,
+            "min": 0.49607311875206506,
+            "n": 24.0,
+            "p95": 8.559813643181986
+          },
+          "wall_s": 18.409766020999996
+        },
+        "cache_on": {
+          "block_hit_rate": 0.0,
+          "decode_rows_per_step": 3.3333333333333335,
+          "evictions": 151,
+          "latency_s": {
+            "max": 12.925234324331086,
+            "mean": 8.26724992842218,
+            "median": 9.655005205441398,
+            "min": 2.2074622112904763,
+            "n": 24.0,
+            "p95": 11.831023037289004
+          },
+          "preemptions": 0,
+          "prompt_tokens_from_cache": 0,
+          "prompt_tokens_total": 6581,
+          "throughput_tok_s": 22.215008592109903,
+          "ttft_s": {
+            "max": 9.369344036214216,
+            "mean": 5.526949431005505,
+            "median": 6.38882056282489,
+            "min": 0.5079252127520704,
+            "n": 24.0,
+            "p95": 9.232902244301636
+          },
+          "wall_s": 19.086195633999978
+        },
+        "shared_fraction": 0.0
+      }
+    ]
+  },
+  "model": "smollm2-135m",
+  "name": "s6_prefix_cache",
+  "params": {
+    "blocks": 256,
+    "rate": 3.0,
+    "requests": 24,
+    "system_len": 256
+  },
+  "weights": "random"
+}

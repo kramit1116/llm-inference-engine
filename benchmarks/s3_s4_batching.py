@@ -45,8 +45,8 @@ def metrics(lat: list[float], ttft: list[float], tokens: int, wall: float) -> di
     }
 
 
-def run_continuous(model, trace, max_batch: int, budget: int):
-    eng = ContinuousEngine(model, max_batch=max_batch, max_len=256, prefill_budget=budget)
+def run_continuous(model, trace, max_batch: int, budget: int, engine: ContinuousEngine | None = None):
+    eng = engine or ContinuousEngine(model, max_batch=max_batch, max_len=256, prefill_budget=budget)
     start = time.perf_counter()
     reqs: list[tuple[TraceItem, Request]] = []
     pending = list(trace)
@@ -67,6 +67,9 @@ def run_continuous(model, trace, max_batch: int, budget: int):
     ttft = [r.first_token_at - r.arrival for _, r in reqs]
     out = metrics(lat, ttft, sum(len(r.output) for _, r in reqs), wall)
     out["decode_rows_per_step"] = eng.decode_rows / max(1, eng.steps)
+    out["preemptions"] = eng.preemptions
+    out["prompt_tokens_from_cache"] = sum(r.cached_tokens for _, r in reqs)
+    out["prompt_tokens_total"] = sum(len(r.prompt) for _, r in reqs)
     return out
 
 
