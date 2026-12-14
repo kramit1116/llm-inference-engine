@@ -111,7 +111,7 @@ class Transformer(nn.Module):
             mask = torch.tril(torch.ones(t, t, dtype=torch.bool, device=dev))[None, None]
         else:
             cache.set_positions(positions)
-            slots = torch.arange(cache.capacity, device=dev)
+            slots = torch.arange(cache.visible_len, device=dev)
             mask = slots[None, None, None, :] <= positions[:, None, :, None]
         for layer in self.layers:
             x = layer(x, cos, sin, mask, cache)

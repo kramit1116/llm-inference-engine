@@ -66,3 +66,14 @@ def test_cache_logits_equal_full_forward(setup):
 def test_empty_prompt_rejected(setup):
     with pytest.raises(ValueError):
         generate_cached(setup[1], [], 3)
+
+
+def test_row_selection_reads_and_writes_only_chosen_rows(setup):
+    _, model, cfg = setup
+    cache = ContiguousKVCache(cfg, 4, 16)
+    ids = torch.randint(0, cfg.vocab_size, (2, 6))
+    cache.use_rows([3, 1])
+    got = model(ids, torch.arange(6).expand(2, 6), cache)
+    assert (got - model(ids)).abs().max() < 1e-5
+    assert cache.k[0][0].abs().sum() == 0 and cache.k[0][2].abs().sum() == 0
+    assert cache.k[0][3].abs().sum() > 0 and cache.k[0][1].abs().sum() > 0
