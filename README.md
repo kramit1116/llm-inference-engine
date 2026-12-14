@@ -1,0 +1,109 @@
+# llm-inference-engine
+
+A small LLM inference engine written from scratch to show how serving works: a Llama-family model with its own
+attention, RoPE, normalisation, sampler and byte-level BPE tokenizer (PyTorch is used for tensors only), and the
+serving techniques that make real engines fast, added one at a time, each with a test that proves it does not
+change the output and a benchmark that shows what it buys. An OpenAI-compatible server sits on top.
+
+It is a teaching and portfolio project. It is not fast: it has no custom kernels, and being slower than vLLM is
+expected (see `docs/benchmarks.md`).
+
+**What has and has not been measured.** The build session had no Hugging Face and no GPU. So everything
+below with a number was measured on a 4-core CPU with random weights of the SmolLM2 shapes (speed does not
+depend on weight values). Anything that needs the real weights (logit match on the real model, quantization
+quality, speculative acceptance) or a GPU (the vLLM comparison) is marked **pending** and has a Kaggle kernel
+ready in `kaggle/`. No pending number is guessed.
+
+## Quickstart
+
+```
+python -m venv .venv && . .venv/bin/activate
+pip install torch                       # CPU is enough
+pip install -e ".[server,dev]"
+make check                               # lint, types, 190+ tests (about a minute)
+
+python scripts/make_tiny_model.py weights/tiny     # random weights: output text is meaningless
+python -m llmengine.server --model-dir weights/tiny --kv-blocks 64 --prefix-cache
+curl localhost:8000/v1/completions -H 'content-type: application/json' \
+  -d '{"prompt":"Hello","max_tokens":8,"temperature":0}'
+```
+
+Real model: `python scripts/download_weights.py --model smollm2-360m-instruct --dest weights` (needs access to
+huggingface.co), then `--model-dir weights/smollm2-360m-instruct`. With Docker:
+`MODEL_DIR=./weights/tiny docker compose up`. A captured session with the tiny model (streaming, health,
+metrics, the JSON request log) is in `docs/demo-transcript.txt`.
+
+## Architecture
+
+```
+ OpenAI-compatible HTTP server (FastAPI, SSE streaming)             src/llmengine/server/app.py
+   | admission: queue limits (429), per-tenant deficit round-robin, cancel on disconnect   scheduler.py
+   v
+ engine thread: continuous batching, chunked prefill, preemption   src/llmengine/batching.py
+   |    block manager: paged KV blocks, ref counts, prefix hash chain, LRU          kvcache.py
+   v
+ model: embedding, RMSNorm, RoPE, GQA attention over a cache, SwiGLU, tied head     model.py layers.py
+   +-- sampler (temperature, top-k, top-p, per-request seeds)                       sampler.py
+   +-- tokenizer (own byte-level BPE), incremental detokenizer, chat template       tokenizer.py chat.py
+   +-- weight-only int8 / int4 (quant.py), speculative decoding (speculative.py)
+```
+
+## The techniques, with the numbers from this code
+
+All CPU figures: 4 threads, fp32, random weights, single runs unless noted; raw files in `results/`.
+Each step is tested to give the same tokens as the step before it.
+
+| step | what | measured | write-up |
+|---|---|---|---|
+| S1 to S2 | recompute everything, then a KV cache | cache is 2.8x to 15x faster as the prompt grows from 32 to 512 tokens (360M shapes) | `docs/kv-cache.md` |
+| S3 to S4 | static batches, then continuous batching with chunked prefill | at 4 req/s: p95 latency 4.5 s to 2.8 s and p95 time to first token 2.7 s to 0.3 s (135M shapes) | `docs/batching.md` |
+| S5 | paged KV with preemption by recompute | 12 concurrent requests instead of 2 in the same memory; the gather costs 9% to 45% per step; 52 preemptions show the policy needs a watermark | `docs/paged-kv.md` |
+| S6 | prefix caching | with a shared 256-token system prompt, 87% of prompt tokens come from the cache and p50 TTFT drops from 6.2 s to 0.16 s; no gain, and no real loss, without sharing | `docs/prefix-caching.md` |
+| S7 | int8 / int4 weights | memory 1,447 MB to 505 MB (int8) and 364 MB (int4); **decoding is slower on CPU** (1.9x and 4.3x) because weights are expanded on every token. Quality: **pending** | `docs/quantization.md` |
+| S8 | speculative decoding with exact rejection sampling | exactness is tested (distribution tests, greedy equality). Speedup: **pending** (random unrelated models accept nothing: the overhead floor is 0.28x to 0.49x) | `docs/speculative.md` |
+| server | OpenAI API, SSE, cancellation, 429, fairness, metrics | tested end to end with the `openai` client | `docs/server.md` |
+
+Against `transformers` on CPU (`docs/benchmarks.md`): offline, batch 1 is the same speed (17.0 against 16.5
+tok/s) and batch 8 is 20% slower (48.8 against 60.9 tok/s). Online, on one Poisson trace through the same
+client, our server delivers 25.2 and 44.6 tok/s at 1 and 3 requests per second against 15.4 and 17.3 for a plain
+one-request-at-a-time transformers server. That baseline is deliberately simple; the comparison shows what
+batching and scheduling are worth, not that this engine beats a tuned server.
+
+### Pending, with the command that will fill it
+
+| item | how |
+|---|---|
+| logits equal to `transformers` on the real SmolLM2 weights; tokenizer and chat template equality on the real files; greedy generation equality | `kaggle/real_checks` runs `benchmarks/real_weight_checks.py` (the script itself is tested on a tiny model) |
+| int8 / int4 perplexity and greedy agreement | same kernel, `benchmarks/s7_quant_quality.py` |
+| speculative acceptance and speedup with SmolLM2-135M drafting for 360M | same kernel, `benchmarks/s8_speculative.py --target-dir ... --draft-dir ...` |
+| GPU: our engine against vLLM on a T4 | `kaggle/vllm_compare` (records which vLLM versions install and serve) |
+| model revision pins and checksums | recorded by the first kernel run (`docs/models.md`) |
+
+## How correctness is checked
+
+- Logits of random tiny models of four shapes (MHA, two GQA ratios, tied and untied head) against `transformers`,
+  tolerance 1e-3 in fp32 (`tests/test_model_logits.py`).
+- Tokenizer equal to the `tokenizers` library on a mixed corpus; chat templates equal to `transformers`.
+- Every scheduling and memory technique (batching, paging, preemption, prefix cache, speculative greedy) gives the
+  same tokens as running each request alone; seeded sampling is independent of batch mates.
+- Speculative sampling: the emitted distribution equals the target's in a 40,000-trial test.
+- Server: real uvicorn, official client; disconnects free KV blocks; 429 under overload; two-tenant flood.
+
+## Limitations
+
+- Llama-architecture models with a byte-level BPE tokenizer only. No rope scaling, no sliding window, no
+  tensor parallelism.
+- No fused kernels: quantized and paged paths pay extra copies, so they save memory but lose speed here.
+- One engine thread, one process. `n > 1`, logprobs, tool calls and authentication are not implemented.
+- Speed numbers come from one 4-core machine with random weights and mostly single runs; treat differences of
+  10% as noise. Text quality of the engine has not been evaluated on real weights yet.
+- The GPU code path has never run on a GPU.
+
+## Layout
+
+`src/llmengine/` the engine; `src/llmengine/server/` the API; `tests/` unit, integration and end-to-end tests;
+`benchmarks/` one script per result; `results/` raw JSON with date, commit, hardware and thread count;
+`docs/` design and one write-up per technique; `kaggle/` the pending real-weight and GPU kernels; `scripts/`
+download and demo-model scripts.
+
+MIT licence, Amit Kumar Verma.

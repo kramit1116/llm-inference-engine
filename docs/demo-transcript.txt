@@ -1,0 +1,32 @@
+$ curl -s localhost:8123/readyz
+{"ready":true,"waiting":0,"running":0,"free_blocks":64,"preemptions":0}
+$ curl -sN localhost:8123/v1/chat/completions -H "content-type: application/json" -d '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":8,"temperature":0,"stream":true,"ignore_eos":true}'
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {"content": "\n"}, "finish_reason": null}]}
+
+data: {"id": "chatcmpl-638a671ba9e84551", "object": "chat.completion.chunk", "created": 1797287748, "model": "tiny_demo", "choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]}
+
+data: [DONE]
+
+$ curl -s localhost:8123/metrics | grep -E "^llm_(requests_total|waiting|running|free_kv)"
+llm_requests_total{endpoint="chat",outcome="ok"} 1.0
+llm_waiting_requests 0.0
+llm_running_requests 0.0
+llm_free_kv_blocks 64.0
+--- server log (one JSON line per request) ---
+{"event": "request", "id": "chatcmpl-638a671ba9e84551", "endpoint": "chat", "tenant": "default", "prompt_tokens": 20, "completion_tokens": 8, "finish_reason": "length", "ttft_s": 0.015928683999845816, "queue_s": 0.0004374959999040584, "total_s": 0.0302}

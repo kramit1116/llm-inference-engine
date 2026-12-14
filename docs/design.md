@@ -173,9 +173,28 @@ distribution exact; where vLLM's speed comes from that this engine does not have
 
 ## 9. Open questions (decided during the build, recorded here)
 
-- vLLM version that runs on the Kaggle T4 (M10).
-- Whether PyTorch's int8/int4 matmul ops are usable on the session's CPU (M7).
+- vLLM version that runs on the Kaggle T4 (M10): still open. `kaggle/vllm_compare` tries 0.10.2, 0.11.2 and
+  0.14.1 in separate virtualenvs and records every attempt; the docs site was not reachable from the build
+  session, so the support matrix could not be read in advance.
+- Whether PyTorch's int8/int4 matmul ops are usable on the session's CPU (M7): not tried. S7 dequantizes per
+  layer, and the benchmark shows what that costs.
 
-## 10. What failed
+## 10. What failed, and what changed from the plan
 
-Nothing yet.
+- **Quantization is slower on CPU.** Predicted in section 3.3 and confirmed: decode is 1.9x (int8) and 4.3x
+  (int4) slower than fp32, because every layer is expanded to fp32 on every token (`docs/quantization.md`).
+- **Paged admission thrashes.** With no watermark, the S5 benchmark had 52 preemptions for 16 requests. It still
+  beat the contiguous engine on throughput, but the recompute work is wasted (`docs/paged-kv.md`).
+- **Speculative decoding could not be shown with random weights.** Two unrelated random models never agree, so
+  acceptance is 0 and the measured result is the overhead floor only. The real number needs the Kaggle run.
+- **A real bug found by the server tests:** the model can sample ids that the tokenizer does not define (padded
+  embedding rows), and the detokenizer raised `KeyError`. Unknown ids now decode to nothing (regression test in
+  `tests/test_tokenizer.py`).
+- **A real inefficiency fixed:** the first KV cache read the whole preallocated buffer every step; it now reads
+  only the filled slots (`visible_len`), which changed the S2 numbers (rerun and re-recorded).
+- **Perplexity text:** the plan said a WikiText-2 slice. The kernel tries to download it and, if that fails,
+  uses this repository's docs and records which one was used (`scripts/get_eval_text.py`).
+- **Batch 8 against transformers:** ours is 0.80x offline (`docs/benchmarks.md`); the reasons given there are
+  reasoned, not isolated by separate measurements.
+- **GPU path:** the engine places tensors on the model's device, but this has never run on a GPU. The first
+  Kaggle run is expected to find problems; fixing them is part of the measure stage.
