@@ -378,3 +378,33 @@ def test_body_size_limit(bundle_dir):
         )
         assert r.status_code == 413
         assert httpx.get(url + "/healthz").status_code == 200
+
+
+# --- review round 1, finding 3: a non-streaming client that hangs up must be cancelled ---
+
+
+def test_non_streaming_disconnect_cancels_the_job_and_frees_blocks(bundle_dir, caplog):
+    caplog.set_level(logging.INFO, logger="llmengine.request")
+    with serve(bundle_dir, max_batch=2, paged_blocks=40, step_delay=0.03) as (url, worker, _):
+        body = {"prompt": "Hello", "max_tokens": 100, "temperature": 0, "ignore_eos": True}
+        with pytest.raises(httpx.ReadTimeout):
+            httpx.post(url + "/v1/completions", json=body, timeout=0.4)  # the client gives up after 0.4 s
+        deadline = time.time() + 10
+        while time.time() < deadline and (
+            worker.stats()["running"] or worker.engine.backend.blocks.num_free != 40
+        ):
+            time.sleep(0.05)
+        assert worker.stats()["running"] == 0 and worker.engine.backend.blocks.num_free == 40
+        for _ in range(100):  # the request is recorded right after the job is cancelled
+            if 'outcome="cancelled"' in httpx.get(url + "/metrics").text:
+                break
+            time.sleep(0.05)
+        assert 'outcome="cancelled"' in httpx.get(url + "/metrics").text
+        rec = json.loads([r.message for r in caplog.records if r.name == "llmengine.request"][-1])
+        assert rec["finish_reason"] == "cancelled" and rec["completion_tokens"] < 100
+        assert (
+            httpx.post(
+                url + "/v1/completions", json={"prompt": "Hi", "max_tokens": 2}, timeout=20
+            ).status_code
+            == 200
+        )

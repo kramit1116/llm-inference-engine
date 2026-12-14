@@ -210,11 +210,34 @@ def create_app(
         matcher = StopMatcher(stops)
         state: dict[str, Any] = {"tokens": 0, "finish": None, "finished": False}
 
-        async def pieces() -> AsyncIterator[tuple[str, str | None]]:
+        last_poll = [time.monotonic()]
+
+        async def next_event(watch_client: bool) -> tuple[str, Any] | None:
+            """The next engine event, or None if the client hung up.
+
+            A non-streaming request has nothing else that notices a client that gave up, so check for the
+            disconnect every 0.25 s, whether or not events keep arriving (streaming responses are cancelled by
+            the server itself)."""
+            if not watch_client:
+                return await events.get()
+            while True:
+                if time.monotonic() - last_poll[0] >= 0.25:
+                    last_poll[0] = time.monotonic()
+                    if await request.is_disconnected():
+                        return None
+                try:
+                    return await asyncio.wait_for(events.get(), timeout=0.25)
+                except TimeoutError:
+                    continue
+
+        async def pieces(watch_client: bool = False) -> AsyncIterator[tuple[str, str | None]]:
             """Yields (text, finish_reason); finish_reason is set on the last item."""
             try:
                 while True:
-                    ev, val = await events.get()
+                    got = await next_event(watch_client)
+                    if got is None:  # the client is gone: the finally below cancels the job
+                        return
+                    ev, val = got
                     if ev == "token":
                         if val in bundle.eos_ids and not body.ignore_eos:
                             continue
@@ -325,7 +348,7 @@ def create_app(
 
         parts: list[str] = []
         reason = "length"
-        async for text, finish in pieces():
+        async for text, finish in pieces(watch_client=True):
             parts.append(text)
             if finish == "rejected":
                 return error(400, state["message"])
@@ -333,6 +356,8 @@ def create_app(
                 return error(500, "engine failure", "server_error")
             if finish:
                 reason = finish
+        if state["finish"] == "cancelled":  # the client hung up before the answer was ready
+            return Response(status_code=499)
         out_text = "".join(parts)
         usage = {
             "prompt_tokens": len(prompt_ids),
