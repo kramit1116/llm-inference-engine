@@ -16,8 +16,10 @@
 
 - M8 speculative decoding (speculative.py), exactness tests, results/s8_speculative.json (random unrelated pair: overhead floor only), docs/speculative.md. Real acceptance pending (Kaggle).
 
+- M9 server (src/llmengine/server): OpenAI API, SSE, cancellation, 429, fair queue, metrics, JSON logs, Dockerfile (not built here), docs/server.md.
+
 ## Next
-- M9 server (OpenAI API, streaming, cancellation, queue limits, fairness, metrics, Dockerfile), then M10: Kaggle kernels for real-weight checks and vLLM comparison, README, CI.
+- M10: CPU benchmark vs transformers (offline + online through the same client), Kaggle kernels (real-weight logit match, tokenizer on real vocab, quantization quality, speculative acceptance, vLLM comparison), docs/models.md + download script, README with diagram and screenshot/recording, CI on claude/ci.
 - Kaggle kernel for real-weight checks (M1 logit match, tokenizer on real vocab) is not written yet.
 
 ## Known problems
