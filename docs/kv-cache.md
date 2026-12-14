@@ -21,11 +21,11 @@ repeats yet, so treat differences under ~10% as noise).
 
 | prompt tokens | S1 tok/s | S2 tok/s | S2 / S1 |
 |---|---|---|---|
-| 32 | 4.7 | 14.9 | 3.2x |
-| 128 | 2.5 | 13.6 | 5.5x |
-| 512 | 0.68 | 8.8 | 12.9x |
+| 32 | 5.6 | 15.9 | 2.8x |
+| 128 | 2.5 | 13.5 | 5.4x |
+| 512 | 0.66 | 9.8 | 15.0x |
 
-S1 gets slower with length because every token recomputes the whole prompt. S2 also slows down with
-length (14.9 to 8.8 tok/s), because attention still has to read the whole cache and, in this simple version,
-reads the full preallocated buffer instead of only the filled part. Paged KV (S5) and the batching steps
-return to this.
+S1 gets slower with length because every token recomputes the whole prompt. S2 also slows down with length
+(15.9 to 9.8 tok/s), because each step still reads the whole cache for every layer: attention work per token
+is linear in the context. The cache only reads the filled slots (`visible_len`), not the whole buffer.
+Paged KV (S5) changes how that memory is held, not how much of it is read.
