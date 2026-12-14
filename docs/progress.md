@@ -18,12 +18,16 @@
 
 - M9 server (src/llmengine/server): OpenAI API, SSE, cancellation, 429, fair queue, metrics, JSON logs, Dockerfile (not built here), docs/server.md.
 
-## Next
-- M10: CPU benchmark vs transformers (offline + online through the same client), Kaggle kernels (real-weight logit match, tokenizer on real vocab, quantization quality, speculative acceptance, vLLM comparison), docs/models.md + download script, README with diagram and screenshot/recording, CI on claude/ci.
-- Kaggle kernel for real-weight checks (M1 logit match, tokenizer on real vocab) is not written yet.
+- M10 (build part): offline and online CPU comparison with transformers (docs/benchmarks.md), real-weight check script and Kaggle kernels written (kaggle/real_checks, kaggle/vllm_compare; the scripts are tested on a tiny model), download script, README, CI workflow, demo transcript, design retrospective, interview notes (control repo).
+
+## Next (measure stage)
+- Submit kaggle/real_checks through jobs/ (kaggle-submit), collect, put raw files in results/, fill every "pending" in README and docs (logit match on real weights, int8/int4 quality, speculative acceptance, model revision pins and checksums into scripts/download_weights.py and docs/checksums/).
+- Submit kaggle/vllm_compare (GPU). The GPU path of the engine has never run: fix what breaks (device placement in generate/speculative is CPU-only on purpose; the server and ContinuousEngine are plumbed).
+- CI: first run on claude/ci pending (Docker image build and compose smoke cannot run in the build session).
 
 ## Known problems
-- Paged admission has no watermark: 52 preemptions in the S5 benchmark (documented).
 - huggingface.co is blocked in the build session: real-weight checks run in Kaggle (design 3.1).
-- Benchmarks have a single run per cell so far; add repeats when the harness is used for the final numbers.
-- Model shapes in presets.py are from memory of the public SmolLM2 configs; verify in the Kaggle run.
+- Paged admission has no watermark: 52 preemptions in the S5 benchmark (documented).
+- Most benchmarks are single runs; repeat them when producing final numbers.
+- Model shapes in presets.py are from the public SmolLM2 configs; verified only by the Kaggle run.
+- Offline batch-8 is 0.80x of transformers; the causes in docs/benchmarks.md are reasoned, not isolated.
