@@ -10,8 +10,10 @@
 
 - M5 paged KV (BlockManager, PagedKVCache, preemption by recompute), results/s5_paged.json, docs/paged-kv.md.
 
+- M6 prefix caching (hash chain, refcounts, LRU), results/s6_prefix_cache.json, docs/prefix-caching.md.
+
 ## Next
-- M6: prefix caching on the paged backend (hash chain, ref counts, LRU eviction).
+- M7: int8 / int4 weight quantization (S7), then M8 speculative decoding, M9 server, M10 final comparisons.
 - Kaggle kernel for real-weight checks (M1 logit match, tokenizer on real vocab) is not written yet.
 
 ## Known problems
