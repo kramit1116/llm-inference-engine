@@ -14,8 +14,10 @@
 
 - M7 int8/int4 quantization (quant.py), results/s7_quant_speed.json, docs/quantization.md. Quality numbers pending (needs real weights: benchmarks/s7_quant_quality.py).
 
+- M8 speculative decoding (speculative.py), exactness tests, results/s8_speculative.json (random unrelated pair: overhead floor only), docs/speculative.md. Real acceptance pending (Kaggle).
+
 ## Next
-- M8 speculative decoding, M9 server, M10 final comparisons.
+- M9 server (OpenAI API, streaming, cancellation, queue limits, fairness, metrics, Dockerfile), then M10: Kaggle kernels for real-weight checks and vLLM comparison, README, CI.
 - Kaggle kernel for real-weight checks (M1 logit match, tokenizer on real vocab) is not written yet.
 
 ## Known problems
