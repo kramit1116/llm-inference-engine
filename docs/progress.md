@@ -6,8 +6,10 @@
 - M2 tokenizer (equal to `tokenizers`), incremental detokenizer, chat template, sampler.
 - M3 S1 naive and S2 KV cache, benchmark in results/s1_s2_kvcache.json, docs/kv-cache.md.
 
+- M4 S3 static + S4 continuous batching with chunked prefill, benchmark in results/s3_s4_batching.json, docs/batching.md.
+
 ## Next
-- M4: static batching (S3) and continuous batching with chunked prefill (S4).
+- M5: paged KV with block manager and preemption by recompute (S5).
 - Kaggle kernel for real-weight checks (M1 logit match, tokenizer on real vocab) is not written yet.
 
 ## Known problems
