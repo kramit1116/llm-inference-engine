@@ -28,7 +28,7 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.ruff]
-line-length = 100
+line-length = 110
 src = ["src", "tests", "benchmarks"]
 
 [tool.ruff.lint]

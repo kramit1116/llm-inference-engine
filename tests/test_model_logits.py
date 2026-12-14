@@ -1,8 +1,8 @@
 import pytest
 import torch
-from refmodel import SHAPES, make_reference
 
 from llmengine.loader import load_model
+from refmodel import SHAPES, make_reference
 
 TOL = 1e-3  # design.md 3.1: fp32 max absolute logit difference
 
