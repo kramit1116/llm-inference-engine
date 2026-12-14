@@ -113,7 +113,7 @@ def test_queue_limits_reject_with_retry_after(model):
 
 def test_too_long_request_is_a_value_error(model):
     w = EngineWorker(ContinuousEngine(model, 1, 64))
-    with pytest.raises(ValueError, match="limit"):
+    with pytest.raises(ValueError, match="max_len"):
         w.submit(job("x", prompt_len=60, new=10))
 
 
