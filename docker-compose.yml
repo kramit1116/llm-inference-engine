@@ -1,0 +1,7 @@
+services:
+  engine:
+    build: .
+    ports: ["8000:8000"]
+    volumes:
+      - ${MODEL_DIR:-./weights/smollm2-360m-instruct}:/model:ro
+    command: ["--kv-blocks", "512", "--prefix-cache", "--max-batch", "8"]
