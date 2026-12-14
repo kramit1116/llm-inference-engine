@@ -41,7 +41,7 @@ jobs:
       - name: Make a tiny random model and start the container
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install transformers tokenizers
+          pip install -e .
           python scripts/make_tiny_model.py weights/tiny
           docker run -d --name engine -p 8000:8000 -v "$PWD/weights/tiny:/model:ro" llmengine:ci --kv-blocks 64 --prefix-cache
           for i in $(seq 1 60); do curl -sf localhost:8000/healthz && break; sleep 2; done
