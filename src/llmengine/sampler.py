@@ -66,3 +66,6 @@ def sample(logits: torch.Tensor, p: SamplingParams, generator: torch.Generator |
         return int(logits.argmax().item())
     probs = filtered_probs(logits, p)
     return int(torch.multinomial(probs, 1, generator=generator).item())
+
+
+GREEDY = SamplingParams()
