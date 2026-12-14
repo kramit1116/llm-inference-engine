@@ -1,0 +1,77 @@
+{
+  "commit": "4aa950a",
+  "date": "2026-12-14T22:26:23+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 4,
+    "torch": "2.15.0+cu132"
+  },
+  "metrics": {
+    "rows": [
+      {
+        "batch": 1,
+        "ours": {
+          "seconds": {
+            "max": 1.9330686350001542,
+            "mean": 1.8916674456667504,
+            "median": 1.8818529109998963,
+            "min": 1.8600807910002004,
+            "n": 3.0,
+            "p95": 1.9279470626001285
+          },
+          "tok_s_median": 17.004517097458614
+        },
+        "ours_over_transformers": 1.0325446636355586,
+        "transformers": {
+          "seconds": {
+            "max": 1.9612586440000541,
+            "mean": 1.929219165333355,
+            "median": 1.9430971809999846,
+            "min": 1.8833016710000265,
+            "n": 3.0,
+            "p95": 1.959442497700047
+          },
+          "tok_s_median": 16.468553561243755
+        }
+      },
+      {
+        "batch": 8,
+        "ours": {
+          "seconds": {
+            "max": 5.272157125000376,
+            "mean": 5.185983830666676,
+            "median": 5.242746943999919,
+            "min": 5.043047422999734,
+            "n": 3.0,
+            "p95": 5.2692161069003305
+          },
+          "tok_s_median": 48.82936421201488
+        },
+        "ours_over_transformers": 0.8021171076762693,
+        "transformers": {
+          "seconds": {
+            "max": 4.210565235000104,
+            "mean": 4.176393741999921,
+            "median": 4.205297014999815,
+            "min": 4.113318975999846,
+            "n": 3.0,
+            "p95": 4.210038413000075
+          },
+          "tok_s_median": 60.87560500171028
+        }
+      }
+    ]
+  },
+  "model": "smollm2-360m",
+  "name": "cpu_offline_vs_transformers",
+  "params": {
+    "new_tokens": 32,
+    "prompt_len": 64,
+    "repeats": 3,
+    "transformers_version": "5.27.1"
+  },
+  "weights": "random"
+}

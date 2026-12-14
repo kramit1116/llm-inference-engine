@@ -48,7 +48,7 @@ class ChatRequest(_Common):
 
 
 class CompletionRequest(_Common):
-    prompt: str
+    prompt: str | list[int]  # text, or token ids (as the OpenAI API allows)
 
 
 def error(
@@ -136,6 +136,7 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
         if body.n != 1:
             metrics.requests.labels(endpoint, "invalid").inc()
             return error(400, "only n=1 is supported")
+        text: str | list[int]
         if kind == "chat":
             assert isinstance(body, ChatRequest)
             try:
@@ -149,7 +150,7 @@ def create_app(worker: EngineWorker, bundle: Bundle, default_max_tokens: int = 2
         else:
             assert isinstance(body, CompletionRequest)
             text = body.prompt
-        prompt_ids = tok.encode(text)
+        prompt_ids = text if isinstance(text, list) else tok.encode(text)
         if not prompt_ids:
             metrics.requests.labels(endpoint, "invalid").inc()
             return error(400, "empty prompt")

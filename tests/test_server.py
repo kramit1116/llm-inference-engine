@@ -234,3 +234,13 @@ def test_engine_failure_is_reported_not_hung(bundle_dir):
         assert r.status_code == 500
         assert httpx.get(url + "/readyz").status_code == 503
         worker.engine.step = original  # type: ignore[method-assign]
+
+
+def test_prompt_may_be_a_list_of_token_ids(srv):
+    url, _, bundle = srv
+    ids = bundle.tokenizer.encode("Hello, world")
+    a = httpx.post(url + "/v1/completions", json={"prompt": ids, "max_tokens": 6, "temperature": 0}).json()
+    b = httpx.post(
+        url + "/v1/completions", json={"prompt": "Hello, world", "max_tokens": 6, "temperature": 0}
+    ).json()
+    assert a["choices"][0]["text"] == b["choices"][0]["text"] and a["usage"] == b["usage"]
