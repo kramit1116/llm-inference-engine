@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import torch
 
 from .generate import GenerationOutput
-from .kvcache import BlockManager, ContiguousKVCache, PagedKVCache
+from .kvcache import BlockManager, ContiguousKVCache, PagedKVCache, chain_hash
 from .model import Transformer
 from .sampler import GREEDY, SamplingParams, make_generator, sample
 
@@ -88,6 +88,8 @@ class Request:
     slot: int | None = None
     blocks: list[int] = field(default_factory=list)
     preemptions: int = 0
+    block_hashes: list[bytes] = field(default_factory=list)
+    cached_tokens: int = 0  # prompt tokens served from the prefix cache at the last admission
     prefilled: int = 0
     arrival: float = 0.0
     first_token_at: float | None = None
@@ -132,14 +134,60 @@ class ContiguousBackend:
 
 
 class PagedBackend:
-    """Blocks of ``block_size`` tokens allocated on demand (S5 memory model)."""
+    """Blocks of ``block_size`` tokens allocated on demand (S5), optionally shared by prefix (S6)."""
 
-    def __init__(self, model: Transformer, num_blocks: int, block_size: int = 16) -> None:
+    def __init__(
+        self,
+        model: Transformer,
+        num_blocks: int,
+        block_size: int = 16,
+        prefix_cache: bool = False,
+    ) -> None:
         self.cache = PagedKVCache(model.cfg, num_blocks, block_size, dtype=model.embed_tokens.weight.dtype)
         self.blocks = BlockManager(num_blocks, block_size)
+        self.prefix_cache = prefix_cache
+        self.lookup_blocks = 0
+        self.hit_blocks = 0
 
     def admit(self, req: Request) -> bool:
+        if self.prefix_cache and not req.blocks and req.prefilled == 0:
+            self._match_prefix(req)
         return True
+
+    def _match_prefix(self, req: Request) -> None:
+        """Reuse cached full blocks for the longest matching prefix.
+
+        At least one token is always left to compute, because the logits of the last token are needed.
+        """
+        bs = self.blocks.block_size
+        seq = req.prompt + req.output
+        prev = b""
+        req.block_hashes = []
+        for i in range((len(seq) - 1) // bs):
+            h = chain_hash(prev, seq[i * bs : (i + 1) * bs])
+            self.lookup_blocks += 1
+            b = self.blocks.lookup(h)
+            if b is None:
+                break
+            self.hit_blocks += 1
+            req.blocks.append(b)
+            req.block_hashes.append(h)
+            prev = h
+        req.prefilled = len(req.blocks) * bs
+        req.cached_tokens = req.prefilled
+
+    def on_prefilled(self, req: Request) -> None:
+        """Register the blocks that prefill has just completed so later requests can share them."""
+        if not self.prefix_cache:
+            return
+        bs = self.blocks.block_size
+        seq = req.prompt + req.output
+        prev = req.block_hashes[-1] if req.block_hashes else b""
+        for i in range(len(req.block_hashes), req.prefilled // bs):
+            h = chain_hash(prev, seq[i * bs : (i + 1) * bs])
+            self.blocks.register(req.blocks[i], h)
+            req.block_hashes.append(h)
+            prev = h
 
     def ensure(self, req: Request, upto_tokens: int) -> bool:
         need = self.blocks.blocks_for(upto_tokens) - len(req.blocks)
@@ -153,6 +201,7 @@ class PagedBackend:
         for b in req.blocks:
             self.blocks.release(b)
         req.blocks = []
+        req.block_hashes = []
 
     def bind(self, reqs: list[Request]) -> PagedKVCache:
         self.cache.bind([r.blocks for r in reqs])
@@ -183,6 +232,7 @@ class ContinuousEngine:
         prefill_budget: int = 64,
         paged_blocks: int | None = None,
         block_size: int = 16,
+        prefix_cache: bool = False,
     ) -> None:
         self.model = model
         self.max_batch = max_batch
@@ -190,7 +240,7 @@ class ContinuousEngine:
         self.prefill_budget = prefill_budget
         self.paged = paged_blocks is not None
         self.backend: ContiguousBackend | PagedBackend = (
-            PagedBackend(model, paged_blocks, block_size)
+            PagedBackend(model, paged_blocks, block_size, prefix_cache)
             if paged_blocks is not None
             else ContiguousBackend(model, max_batch, max_len)
         )
@@ -316,6 +366,8 @@ class ContinuousEngine:
             r.prefilled += n
             budget -= n
             progressed = True
+            if isinstance(self.backend, PagedBackend):
+                self.backend.on_prefilled(r)
             if r.prefilled == len(seq):
                 self.prefilling.remove(r)
                 if not self._emit(r, logits[0, -1]):
