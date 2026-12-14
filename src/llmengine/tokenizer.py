@@ -7,6 +7,7 @@ tokenizer that quietly differs from the reference is worse than one that refuses
 
 from __future__ import annotations
 
+import heapq
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -56,6 +57,7 @@ class BPETokenizer:
         self.b2u = bytes_to_unicode()
         self.u2b = {u: b for b, u in self.b2u.items()}
         self._cache: dict[str, list[int]] = {}
+        self._max_token_bytes = 0
 
     # ---------------------------------------------------------------- loading
     @classmethod
@@ -87,24 +89,64 @@ class BPETokenizer:
 
     # ----------------------------------------------------------------- encode
     def _bpe(self, word: str) -> list[int]:
+        """Merge the characters of one pre-tokenized word: lowest-rank pair first, leftmost on ties.
+
+        A heap of candidate pairs over a linked list of symbols makes this O(n log n); rescanning every pair
+        after each merge is O(n^2) and let one long word stall the server.
+        """
         cached = self._cache.get(word)
         if cached is not None:
             return cached
-        parts = list(word)
-        while len(parts) > 1:
-            best = None
-            best_rank = None
-            for i in range(len(parts) - 1):
-                r = self.ranks.get((parts[i], parts[i + 1]))
-                if r is not None and (best_rank is None or r < best_rank):
-                    best, best_rank = i, r
-            if best is None:
-                break
-            parts[best : best + 2] = [parts[best] + parts[best + 1]]
+        sym = list(word)
+        n = len(sym)
+        if n > 1:
+            nxt = list(range(1, n + 1))
+            nxt[-1] = -1
+            prv = list(range(-1, n - 1))
+            alive = [True] * n
+            heap: list[tuple[int, int, str, str]] = []
+            ranks = self.ranks
+
+            def push(i: int) -> None:
+                j = nxt[i]
+                if j != -1:
+                    r = ranks.get((sym[i], sym[j]))
+                    if r is not None:
+                        heapq.heappush(heap, (r, i, sym[i], sym[j]))
+
+            for i in range(n - 1):
+                push(i)
+            while heap:
+                _, i, a, b = heapq.heappop(heap)
+                j = nxt[i]
+                if not alive[i] or j == -1 or not alive[j] or sym[i] != a or sym[j] != b:
+                    continue  # stale entry: one of the two symbols has changed since it was pushed
+                sym[i] = a + b
+                alive[j] = False
+                nxt[i] = nxt[j]
+                if nxt[j] != -1:
+                    prv[nxt[j]] = i
+                if prv[i] != -1:
+                    push(prv[i])
+                push(i)
+            parts, i = [], 0
+            while i != -1:
+                parts.append(sym[i])
+                i = nxt[i]
+        else:
+            parts = sym
         ids = [self.vocab[p] for p in parts]
         if len(self._cache) < 100_000:
             self._cache[word] = ids
         return ids
+
+    @property
+    def max_token_bytes(self) -> int:
+        """Longest token in bytes. A text of n characters needs at least n / this many tokens."""
+        if self._max_token_bytes == 0:
+            lens = [len(self.token_bytes(i)) for i in self.inv_vocab]
+            self._max_token_bytes = max(lens + [1])
+        return self._max_token_bytes
 
     def encode(self, text: str, allow_special: bool = True) -> list[int]:
         out: list[int] = []

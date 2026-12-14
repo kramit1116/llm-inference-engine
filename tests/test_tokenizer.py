@@ -93,3 +93,50 @@ def test_ids_outside_the_vocabulary_decode_to_nothing(pair):
     d = IncrementalDetokenizer(ours)
     assert d.push(10**6) == "" and d.flush() == ""
     assert ours.decode([ours.encode("a")[0], 10**6]) == "a"
+
+
+def _bpe_reference(tok, word):
+    """The original rescanning implementation, kept as an oracle for the heap version."""
+    parts = list(word)
+    while len(parts) > 1:
+        best = best_rank = None
+        for i in range(len(parts) - 1):
+            r = tok.ranks.get((parts[i], parts[i + 1]))
+            if r is not None and (best_rank is None or r < best_rank):
+                best, best_rank = i, r
+        if best is None:
+            break
+        parts[best : best + 2] = [parts[best] + parts[best + 1]]
+    return [tok.vocab[p] for p in parts]
+
+
+def test_heap_bpe_equals_the_rescanning_version_on_random_words(pair):
+    import random
+
+    _, ours = pair
+    rng = random.Random(0)
+    alphabet = [ours.b2u[b] for b in b"abcdeh o.,!12\n"]
+    for _ in range(1500):
+        word = "".join(rng.choice(alphabet) for _ in range(rng.randint(1, 40)))
+        ours._cache.clear()
+        assert ours._bpe(word) == _bpe_reference(ours, word), word
+
+
+def test_long_words_are_fast(pair):
+    """Finding 2 of review 1: encoding must not be quadratic in the length of a word."""
+    import time
+
+    ref, ours = pair
+    for text in ("he" * 20000, "a" * 40000, "the " * 10000):
+        t0 = time.perf_counter()
+        ids = ours.encode(text)
+        assert time.perf_counter() - t0 < 2.0
+        assert ids == ref.encode(text).ids
+
+
+def test_max_token_bytes_bounds_the_token_count(pair):
+    _, ours = pair
+    m = ours.max_token_bytes
+    assert m >= 1
+    for text in ("The quick brown fox", "東京 😀 " * 5, "x" * 100):
+        assert len(ours.encode(text)) >= len(text.encode("utf-8")) / m - 1e-9
