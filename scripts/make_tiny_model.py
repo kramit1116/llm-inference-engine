@@ -1,8 +1,8 @@
 """Create a tiny model directory with RANDOM weights and a toy tokenizer, for demos and smoke tests.
 
     python scripts/make_tiny_model.py weights/tiny
-The text it generates is meaningless. It exists so that the server, Docker image and API can be tried
-without downloading anything.
+Needs only the core dependencies (no `transformers`). The text it generates is meaningless.
+It exists so that the server, Docker image and API can be tried without downloading anything.
 """
 
 from __future__ import annotations
@@ -11,9 +11,11 @@ import json
 import sys
 from pathlib import Path
 
-import torch
+from safetensors.torch import save_file
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
-from transformers import LlamaConfig, LlamaForCausalLM
+
+from llmengine.config import ModelConfig
+from llmengine.presets import random_model
 
 CHATML = (
     "{% for m in messages %}"
@@ -38,12 +40,28 @@ def main() -> None:
         ["The quick brown fox jumps over the lazy dog. Hello, world! 12345 "] * 50, trainer
     )
     tk.save(str(out / "tokenizer.json"))
-    torch.manual_seed(0)
-    cfg = LlamaConfig(
-        vocab_size=400, hidden_size=64, intermediate_size=128, num_hidden_layers=2, num_attention_heads=4,
-        num_key_value_heads=2, head_dim=16, max_position_embeddings=512, tie_word_embeddings=True,
+    cfg = ModelConfig(
+        vocab_size=400, hidden_size=64, intermediate_size=128, num_layers=2, num_heads=4, num_kv_heads=2,
+        head_dim=16, rope_theta=10000.0, max_position_embeddings=512, tie_word_embeddings=True,
     )  # fmt: skip
-    LlamaForCausalLM(cfg).save_pretrained(out, safe_serialization=True)
+    model = random_model(cfg)
+    # Hugging Face tensor names; the head is tied to the embedding, so it is not stored twice.
+    state = {
+        f"model.{k}": v.contiguous() for k, v in model.state_dict().items() if not k.startswith("lm_head")
+    }
+    save_file(state, str(out / "model.safetensors"))
+    (out / "config.json").write_text(
+        json.dumps(
+            {
+                "architectures": ["LlamaForCausalLM"], "model_type": "llama", "vocab_size": cfg.vocab_size,
+                "hidden_size": cfg.hidden_size, "intermediate_size": cfg.intermediate_size,
+                "num_hidden_layers": cfg.num_layers, "num_attention_heads": cfg.num_heads,
+                "num_key_value_heads": cfg.num_kv_heads, "head_dim": cfg.head_dim,
+                "rms_norm_eps": cfg.rms_norm_eps, "rope_theta": cfg.rope_theta,
+                "max_position_embeddings": cfg.max_position_embeddings, "tie_word_embeddings": True,
+            }
+        )
+    )  # fmt: skip
     (out / "tokenizer_config.json").write_text(
         json.dumps({"chat_template": CHATML, "eos_token": "<|im_end|>", "bos_token": ""})
     )

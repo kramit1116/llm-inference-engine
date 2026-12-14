@@ -10,7 +10,7 @@ import uvicorn
 
 from ..batching import ContinuousEngine
 from .app import create_app
-from .bundle import load_bundle
+from .bundle import ModelDirError, load_bundle
 from .scheduler import EngineWorker, Limits
 
 
@@ -37,7 +37,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if a.threads:
         torch.set_num_threads(a.threads)
-    bundle = load_bundle(a.model_dir)
+    try:
+        bundle = load_bundle(a.model_dir)
+    except ModelDirError as exc:
+        raise SystemExit(f"error: {exc}") from None
     bundle.model.to(device=a.device, dtype=getattr(torch, a.dtype))
     engine = ContinuousEngine(
         bundle.model, a.max_batch, a.max_len, a.prefill_budget,
