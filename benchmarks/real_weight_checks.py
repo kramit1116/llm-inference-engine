@@ -1,0 +1,117 @@
+"""Correctness checks against transformers for one model directory (real weights in Kaggle, tiny in tests).
+
+1. Logits: max |ours - transformers| and argmax agreement on tokenized texts (design tolerance 1e-3, fp32).
+2. Tokenizer: exact equality with the `tokenizers` library on a mixed corpus.
+3. Chat template: equality with transformers' apply_chat_template.
+4. Greedy generation: our KV-cache path against transformers.generate.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import torch
+
+from llmengine.bench import BenchResult
+from llmengine.chat import render_chat
+from llmengine.generate import generate_cached
+from llmengine.loader import load_model
+from llmengine.tokenizer import BPETokenizer
+
+TEXTS = [
+    "The quick brown fox jumps over the lazy dog. 12345 + 67890 = 80235",
+    "def add(a, b):\n    return a + b  # adds numbers\n",
+    "Hello, world! It's a test: don't panic, we're fine; they'll see.",
+    "Unicode: café, naïve, 東京, привет, emoji 😀🚀, tabs\tand   spaces",
+    "    indented\n\n\nblank lines\r\nwindows line ending",
+    "Serving a language model well is mostly about memory, scheduling and doing less work.",
+    "",
+    " ",
+    "x" * 200,
+    "mixed 日本語 and العربية text, 1234567890123",
+]
+CHATS = [
+    [{"role": "user", "content": "hi"}],
+    [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "2+2?"}],
+    [
+        {"role": "user", "content": "a"},
+        {"role": "assistant", "content": "b"},
+        {"role": "user", "content": "c\nwith newline"},
+    ],
+]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model-dir", required=True)
+    ap.add_argument("--tolerance", type=float, default=1e-3)
+    ap.add_argument("--max-seq", type=int, default=128)
+    ap.add_argument("--new-tokens", type=int, default=32)
+    ap.add_argument("--name", default="real_weight_checks")
+    ap.add_argument("--label", default="")
+    ap.add_argument("--out", default="results")
+    a = ap.parse_args()
+    from tokenizers import Tokenizer
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    d = Path(a.model_dir)
+    ours, _ = load_model(d)
+    hf = AutoModelForCausalLM.from_pretrained(d, dtype=torch.float32, attn_implementation="eager").eval()
+    tok = BPETokenizer.from_file(d / "tokenizer.json")
+    ref_tok = Tokenizer.from_file(str(d / "tokenizer.json"))
+    hf_tok = AutoTokenizer.from_pretrained(d)
+
+    # 1. logits
+    worst, agree, total = 0.0, 0, 0
+    for text in TEXTS:
+        ids = tok.encode(text)[: a.max_seq]
+        if not ids:
+            continue
+        t = torch.tensor([ids])
+        with torch.no_grad():
+            got, want = ours(t), hf(t).logits
+        worst = max(worst, (got - want).abs().max().item())
+        agree += int((got.argmax(-1) == want.argmax(-1)).sum())
+        total += len(ids)
+    # 2. tokenizer
+    tok_mismatch = [t for t in TEXTS if tok.encode(t) != ref_tok.encode(t).ids]
+    # 3. chat template
+    template = (d / "tokenizer_config.json").exists() and hf_tok.chat_template
+    chat_mismatch = []
+    if template:
+        cfg_tokens = {"bos_token": hf_tok.bos_token or "", "eos_token": hf_tok.eos_token or ""}
+        for conv in CHATS:
+            want = hf_tok.apply_chat_template(conv, tokenize=False, add_generation_prompt=True)
+            if render_chat(hf_tok.chat_template, conv, True, **cfg_tokens) != want:
+                chat_mismatch.append(conv)
+    # 4. greedy generation
+    gen_equal, gen_total = 0, 0
+    for text in TEXTS[:5]:
+        ids = tok.encode(text)[:48]
+        if not ids:
+            continue
+        with torch.no_grad():
+            want_ids = hf.generate(
+                torch.tensor([ids]), max_new_tokens=a.new_tokens, min_new_tokens=a.new_tokens,
+                do_sample=False, pad_token_id=0,
+            )[0, len(ids):].tolist()  # fmt: skip
+        gen_total += 1
+        gen_equal += generate_cached(ours, ids, a.new_tokens).token_ids == want_ids
+    metrics = {
+        "logits": {
+            "max_abs_diff": worst, "tolerance": a.tolerance, "passed": worst <= a.tolerance,
+            "argmax_agreement": agree / total, "positions": total,
+        },
+        "tokenizer": {"texts": len(TEXTS), "mismatches": len(tok_mismatch), "passed": not tok_mismatch},
+        "chat_template": {
+            "checked": bool(template), "mismatches": len(chat_mismatch), "passed": not chat_mismatch,
+        },
+        "greedy_generation": {"prompts": gen_total, "identical": gen_equal, "new_tokens": a.new_tokens},
+    }  # fmt: skip
+    print(metrics)
+    BenchResult(a.name, a.label or d.name, "fp32", "real", metrics).save(a.out)
+
+
+if __name__ == "__main__":
+    main()
