@@ -12,8 +12,10 @@
 
 - M6 prefix caching (hash chain, refcounts, LRU), results/s6_prefix_cache.json, docs/prefix-caching.md.
 
+- M7 int8/int4 quantization (quant.py), results/s7_quant_speed.json, docs/quantization.md. Quality numbers pending (needs real weights: benchmarks/s7_quant_quality.py).
+
 ## Next
-- M7: int8 / int4 weight quantization (S7), then M8 speculative decoding, M9 server, M10 final comparisons.
+- M8 speculative decoding, M9 server, M10 final comparisons.
 - Kaggle kernel for real-weight checks (M1 logit match, tokenizer on real vocab) is not written yet.
 
 ## Known problems
