@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import array
+import hashlib
+from collections import OrderedDict
 from typing import Protocol
 
 import torch
@@ -72,30 +75,78 @@ class ContiguousKVCache:
         return sum(t.numel() * t.element_size() for t in self.k + self.v)
 
 
+def chain_hash(prev: bytes, tokens: list[int]) -> bytes:
+    """Hash of a full block that also depends on every earlier block (so equal hash = equal prefix)."""
+    h = hashlib.sha256(prev)
+    h.update(array.array("i", tokens).tobytes())
+    return h.digest()[:16]
+
+
 class BlockManager:
-    """Fixed pool of KV blocks with a free list. Block ids are indices into the paged cache tensors."""
+    """Fixed pool of KV blocks with reference counts and an optional prefix cache.
+
+    A block is *free* (never cached, or evicted), *in use* (ref > 0) or *cached-free* (ref == 0 but still
+    holding a registered full block, kept in LRU order so a later request with the same prefix can reuse it).
+    ``allocate`` takes plain free blocks first and evicts the least recently used cached block only when
+    it must, so a cached prefix survives as long as memory allows.
+    """
 
     def __init__(self, num_blocks: int, block_size: int = 16) -> None:
         self.num_blocks = num_blocks
         self.block_size = block_size
         self.free: list[int] = list(range(num_blocks - 1, -1, -1))  # pop() gives the lowest id first
+        self.ref = [0] * num_blocks
+        self.lru: OrderedDict[int, None] = OrderedDict()
+        self.by_hash: dict[bytes, int] = {}
+        self.hash_of: dict[int, bytes] = {}
+        self.evictions = 0
 
     @property
     def num_free(self) -> int:
-        return len(self.free)
+        """Blocks that can be handed out right now (free plus evictable cached)."""
+        return len(self.free) + len(self.lru)
 
     def blocks_for(self, tokens: int) -> int:
         return -(-tokens // self.block_size)
 
     def allocate(self) -> int:
-        if not self.free:
+        if self.free:
+            b = self.free.pop()
+        elif self.lru:
+            b, _ = self.lru.popitem(last=False)
+            del self.by_hash[self.hash_of.pop(b)]
+            self.evictions += 1
+        else:
             raise MemoryError("no free KV blocks")
-        return self.free.pop()
+        self.ref[b] = 1
+        return b
 
     def release(self, block: int) -> None:
-        if block in self.free:
+        if self.ref[block] <= 0:
             raise ValueError(f"double free of block {block}")
-        self.free.append(block)
+        self.ref[block] -= 1
+        if self.ref[block] == 0:
+            if block in self.hash_of:
+                self.lru[block] = None  # most recently used end
+            else:
+                self.free.append(block)
+
+    def lookup(self, h: bytes) -> int | None:
+        """Take a reference on the cached block with this hash, if there is one."""
+        b = self.by_hash.get(h)
+        if b is None:
+            return None
+        if self.ref[b] == 0:
+            del self.lru[b]
+        self.ref[b] += 1
+        return b
+
+    def register(self, block: int, h: bytes) -> None:
+        """Make a full, in-use block findable by its hash (first writer wins)."""
+        if h in self.by_hash or block in self.hash_of:
+            return
+        self.by_hash[h] = block
+        self.hash_of[block] = h
 
 
 class PagedKVCache:
