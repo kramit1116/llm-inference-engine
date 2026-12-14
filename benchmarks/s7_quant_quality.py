@@ -11,7 +11,6 @@ import argparse
 import copy
 from pathlib import Path
 
-
 from llmengine.bench import BenchResult
 from llmengine.evaluation import greedy_agreement, perplexity
 from llmengine.loader import load_model
