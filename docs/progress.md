@@ -8,11 +8,14 @@
 
 - M4 S3 static + S4 continuous batching with chunked prefill, benchmark in results/s3_s4_batching.json, docs/batching.md.
 
+- M5 paged KV (BlockManager, PagedKVCache, preemption by recompute), results/s5_paged.json, docs/paged-kv.md.
+
 ## Next
-- M5: paged KV with block manager and preemption by recompute (S5).
+- M6: prefix caching on the paged backend (hash chain, ref counts, LRU eviction).
 - Kaggle kernel for real-weight checks (M1 logit match, tokenizer on real vocab) is not written yet.
 
 ## Known problems
+- Paged admission has no watermark: 52 preemptions in the S5 benchmark (documented).
 - huggingface.co is blocked in the build session: real-weight checks run in Kaggle (design 3.1).
 - Benchmarks have a single run per cell so far; add repeats when the harness is used for the final numbers.
 - Model shapes in presets.py are from memory of the public SmolLM2 configs; verify in the Kaggle run.
