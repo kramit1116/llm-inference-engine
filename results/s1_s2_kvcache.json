@@ -1,0 +1,54 @@
+{
+  "commit": "f63fca3",
+  "date": "2026-12-14T21:59:41+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 4,
+    "torch": "2.15.0+cu132"
+  },
+  "metrics": {
+    "rows": [
+      {
+        "kv_cache_s": 2.148417219999999,
+        "kv_cache_tok_s": 14.89468605171579,
+        "naive_s": 6.830538704999981,
+        "naive_tok_s": 4.684842789423897,
+        "prompt_len": 32,
+        "same_tokens": 1.0,
+        "speedup": 3.179335299220877
+      },
+      {
+        "kv_cache_s": 2.3451580159999708,
+        "kv_cache_tok_s": 13.645135970232378,
+        "naive_s": 13.001062509999997,
+        "naive_tok_s": 2.4613372926548607,
+        "prompt_len": 128,
+        "same_tokens": 1.0,
+        "speedup": 5.543789553326269
+      },
+      {
+        "kv_cache_s": 3.6443165009999916,
+        "kv_cache_tok_s": 8.78079606730625,
+        "naive_s": 47.13375982900004,
+        "naive_tok_s": 0.678918892023363,
+        "prompt_len": 512,
+        "same_tokens": 1.0,
+        "speedup": 12.933497904495027
+      }
+    ]
+  },
+  "model": "smollm2-360m",
+  "name": "s1_s2_kvcache",
+  "params": {
+    "new_tokens": 32,
+    "prompt_lengths": [
+      32,
+      128,
+      512
+    ]
+  },
+  "weights": "random"
+}
