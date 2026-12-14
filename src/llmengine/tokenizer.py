@@ -1,0 +1,188 @@
+"""Byte-level BPE tokenizer that reads a Hugging Face ``tokenizer.json``.
+
+Supports the GPT-2 / Llama-3 / SmolLM2 style: a regex pre-tokenizer, byte-to-unicode mapping, BPE merges
+and added (special) tokens that are matched before anything else. Anything else raises, because a
+tokenizer that quietly differs from the reference is worse than one that refuses to load.
+"""
+
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import regex
+
+GPT2_PATTERN = r"""'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+
+
+@lru_cache(maxsize=1)
+def bytes_to_unicode() -> dict[int, str]:
+    """GPT-2's reversible map from every byte to a printable unicode character."""
+    bs = list(range(ord("!"), ord("~") + 1)) + list(range(0xA1, 0xAC + 1)) + list(range(0xAE, 0xFF + 1))
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return dict(zip(bs, (chr(c) for c in cs), strict=True))
+
+
+class BPETokenizer:
+    def __init__(
+        self,
+        vocab: dict[str, int],
+        merges: list[tuple[str, str]],
+        added_tokens: dict[str, int],
+        pattern: str = GPT2_PATTERN,
+    ) -> None:
+        self.vocab = vocab
+        self.inv_vocab = {i: t for t, i in vocab.items()}
+        for tok, i in added_tokens.items():
+            self.inv_vocab[i] = tok
+        self.added = added_tokens
+        self.ranks = {pair: i for i, pair in enumerate(merges)}
+        self.pattern = regex.compile(pattern)
+        self.special_re = (
+            regex.compile(
+                "(" + "|".join(regex.escape(t) for t in sorted(added_tokens, key=len, reverse=True)) + ")"
+            )
+            if added_tokens
+            else None
+        )
+        self.b2u = bytes_to_unicode()
+        self.u2b = {u: b for b, u in self.b2u.items()}
+        self._cache: dict[str, list[int]] = {}
+
+    # ---------------------------------------------------------------- loading
+    @classmethod
+    def from_file(cls, path: str | Path) -> BPETokenizer:
+        return cls.from_json(json.loads(Path(path).read_text(encoding="utf-8")))
+
+    @classmethod
+    def from_json(cls, d: dict[str, Any]) -> BPETokenizer:
+        model = d["model"]
+        if model.get("type") != "BPE":
+            raise ValueError(f"unsupported tokenizer model {model.get('type')!r}")
+        if d.get("normalizer"):
+            raise ValueError("tokenizers with a normalizer are not supported")
+        if (
+            model.get("byte_fallback")
+            or model.get("continuing_subword_prefix")
+            or model.get("end_of_word_suffix")
+        ):
+            raise ValueError("this BPE variant is not supported")
+        pattern = _find_pattern(d.get("pre_tokenizer"))
+        merges = [tuple(m.split(" ", 1)) if isinstance(m, str) else tuple(m) for m in model["merges"]]
+        added = {t["content"]: t["id"] for t in d.get("added_tokens", [])}
+        vocab = {t: i for t, i in model["vocab"].items()}
+        return cls(vocab, merges, added, pattern)  # type: ignore[arg-type]
+
+    @property
+    def vocab_size(self) -> int:
+        return max(self.inv_vocab) + 1
+
+    # ----------------------------------------------------------------- encode
+    def _bpe(self, word: str) -> list[int]:
+        cached = self._cache.get(word)
+        if cached is not None:
+            return cached
+        parts = list(word)
+        while len(parts) > 1:
+            best = None
+            best_rank = None
+            for i in range(len(parts) - 1):
+                r = self.ranks.get((parts[i], parts[i + 1]))
+                if r is not None and (best_rank is None or r < best_rank):
+                    best, best_rank = i, r
+            if best is None:
+                break
+            parts[best : best + 2] = [parts[best] + parts[best + 1]]
+        ids = [self.vocab[p] for p in parts]
+        if len(self._cache) < 100_000:
+            self._cache[word] = ids
+        return ids
+
+    def encode(self, text: str, allow_special: bool = True) -> list[int]:
+        out: list[int] = []
+        chunks = self.special_re.split(text) if (self.special_re and allow_special) else [text]
+        for chunk in chunks:
+            if not chunk:
+                continue
+            if allow_special and chunk in self.added:
+                out.append(self.added[chunk])
+                continue
+            for piece in self.pattern.findall(chunk):
+                word = "".join(self.b2u[b] for b in piece.encode("utf-8"))
+                out.extend(self._bpe(word))
+        return out
+
+    # ----------------------------------------------------------------- decode
+    def token_bytes(self, token_id: int) -> bytes:
+        tok = self.inv_vocab[token_id]
+        if tok in self.added:
+            return tok.encode("utf-8")
+        return bytes(self.u2b[c] for c in tok)
+
+    def decode(self, ids: list[int]) -> str:
+        return b"".join(self.token_bytes(i) for i in ids).decode("utf-8", errors="replace")
+
+
+def _find_pattern(pre: dict[str, Any] | None) -> str:
+    """Pull the split regex out of the pre_tokenizer description, or fall back to GPT-2's."""
+    if pre is None:
+        raise ValueError("a pre_tokenizer is required")
+    kind = pre.get("type")
+    if kind == "ByteLevel":
+        if not pre.get("use_regex", True):
+            raise ValueError("ByteLevel without regex is not supported")
+        if pre.get("add_prefix_space"):
+            raise ValueError("add_prefix_space is not supported")
+        return GPT2_PATTERN
+    if kind == "Sequence":
+        pattern = None
+        for sub in pre["pretokenizers"]:
+            if sub["type"] == "Split":
+                if sub.get("behavior") != "Isolated" or sub.get("invert"):
+                    raise ValueError("only Isolated, non-inverted Split is supported")
+                pattern = sub["pattern"]["Regex"]
+            elif sub["type"] == "ByteLevel":
+                if sub.get("use_regex", False) or sub.get("add_prefix_space"):
+                    raise ValueError("unsupported ByteLevel options inside Sequence")
+            else:
+                raise ValueError(f"unsupported pre-tokenizer {sub['type']!r}")
+        if pattern is None:
+            raise ValueError("no Split pattern found")
+        return pattern
+    raise ValueError(f"unsupported pre-tokenizer {kind!r}")
+
+
+class IncrementalDetokenizer:
+    """Turns a stream of token ids into text without ever emitting half a UTF-8 character."""
+
+    def __init__(self, tok: BPETokenizer) -> None:
+        self.tok = tok
+        self.pending = b""
+
+    def push(self, token_id: int) -> str:
+        self.pending += self.tok.token_bytes(token_id)
+        # Emit the longest prefix that is valid UTF-8; keep an incomplete tail for later.
+        for cut in range(len(self.pending), max(len(self.pending) - 4, -1), -1):
+            try:
+                text = self.pending[:cut].decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            self.pending = self.pending[cut:]
+            return text
+        if len(self.pending) >= 4:  # cannot be an incomplete character: genuinely invalid bytes
+            self.pending = self.pending[1:]
+            return "\ufffd"
+        return ""
+
+    def flush(self) -> str:
+        text = self.pending.decode("utf-8", errors="replace")
+        self.pending = b""
+        return text
