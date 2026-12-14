@@ -1,0 +1,64 @@
+{
+  "commit": "0aa66c7",
+  "date": "2026-12-14T22:08:30+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 4,
+    "torch": "2.15.0+cu132"
+  },
+  "metrics": {
+    "concurrency": {
+      "contiguous": {
+        "kv_bytes": 23592960,
+        "mean_decode_batch": 1.9475655430711611,
+        "peak_running": 2,
+        "preemptions": 0,
+        "throughput_tok_s": 47.02518788644024,
+        "wall_s": 11.398146910000037
+      },
+      "paged": {
+        "kv_bytes": 23592960,
+        "mean_decode_batch": 7.111111111111111,
+        "peak_running": 12,
+        "preemptions": 52,
+        "throughput_tok_s": 75.60233015741639,
+        "wall_s": 7.089728568999931
+      }
+    },
+    "step_cost": [
+      {
+        "batch": 8,
+        "context": 64,
+        "contiguous_ms": 55.912193499978,
+        "paged_ms": 60.775959000011426,
+        "paged_over_contiguous": 1.0869893523321588
+      },
+      {
+        "batch": 8,
+        "context": 256,
+        "contiguous_ms": 71.22724550004023,
+        "paged_ms": 89.4506500000034,
+        "paged_over_contiguous": 1.2558487889294117
+      },
+      {
+        "batch": 8,
+        "context": 1024,
+        "contiguous_ms": 108.51733049997847,
+        "paged_ms": 157.02149099996632,
+        "paged_over_contiguous": 1.4469715599942579
+      }
+    ]
+  },
+  "model": "smollm2-135m",
+  "name": "s5_paged",
+  "params": {
+    "block_size": 16,
+    "budget_tokens": 512,
+    "max_len": 256,
+    "requests": 16
+  },
+  "weights": "random"
+}
