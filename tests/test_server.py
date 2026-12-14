@@ -336,7 +336,7 @@ def test_after_a_fatal_engine_error_new_requests_fail_fast_and_queued_ones_are_r
         worker.engine.step = real_step  # type: ignore[method-assign]
 
 
-# --- review round 1, finding 2: a huge prompt must not stall the server ------------------------------------------
+# --- review round 1, finding 2: a huge prompt must not stall the server ---
 
 
 def test_huge_prompt_is_rejected_quickly_and_health_stays_fast(srv):

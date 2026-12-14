@@ -161,10 +161,9 @@ def create_app(
             limit_chars = worker.engine.max_len * tok.max_token_bytes
             if len(text) > limit_chars:
                 metrics.requests.labels(endpoint, "invalid").inc()
-                return error(
-                    400,
-                    f"prompt is {len(text)} characters; at most {limit_chars} can fit in {worker.engine.max_len} tokens",
-                )
+                max_len = worker.engine.max_len
+                msg = f"prompt is {len(text)} characters; at most {limit_chars} can fit in {max_len} tokens"
+                return error(400, msg)
             # Pure-Python tokenizing must not block the event loop (streams in flight, health checks).
             prompt_ids = await asyncio.to_thread(tok.encode, text)
         else:
