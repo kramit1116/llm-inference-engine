@@ -1,0 +1,54 @@
+name: ci
+# Not run on every push (private repos share a monthly Actions budget): main and the claude/ci branch only.
+on:
+  push:
+    branches: [main, claude/ci]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (CPU PyTorch)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[server,dev]"
+      - run: make lint
+      - run: make type
+      - run: pytest
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          load: true
+          tags: llmengine:ci
+      - name: Make a tiny random model and start the container
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers tokenizers
+          python scripts/make_tiny_model.py weights/tiny
+          docker run -d --name engine -p 8000:8000 -v "$PWD/weights/tiny:/model:ro" llmengine:ci --kv-blocks 64 --prefix-cache
+          for i in $(seq 1 60); do curl -sf localhost:8000/healthz && break; sleep 2; done
+          curl -sf localhost:8000/readyz
+          curl -sf localhost:8000/v1/completions -H 'content-type: application/json' \
+            -d '{"prompt":"Hello","max_tokens":5,"temperature":0}'
+          curl -sf localhost:8000/metrics | grep llm_requests_total
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs engine
