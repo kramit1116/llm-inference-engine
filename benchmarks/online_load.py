@@ -42,7 +42,13 @@ def make_trace(n: int, rate: float, seed: int, vocab_hi: int = 380, prompt_range
 async def _one(client: httpx.AsyncClient, url: str, item: Item, start: float, stream: bool, out: list):
     await asyncio.sleep(max(0.0, start + item.at - time.perf_counter()))
     sent = start + item.at
-    body = {"prompt": item.prompt, "max_tokens": item.new_tokens, "temperature": 0, "ignore_eos": True}
+    body = {
+        "model": "m",
+        "prompt": item.prompt,
+        "max_tokens": item.new_tokens,
+        "temperature": 0,
+        "ignore_eos": True,
+    }
     first = None
     if stream:
         async with client.stream("POST", url + "/v1/completions", json={**body, "stream": True}) as r:

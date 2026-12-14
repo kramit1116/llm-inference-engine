@@ -51,18 +51,18 @@ def wait_ready(url: str, proc: subprocess.Popen, timeout: float = 180) -> None:
         if proc.poll() is not None:
             raise RuntimeError("server exited early")
         try:
-            if httpx.get(url + "/healthz", timeout=2).status_code == 200:
+            if httpx.get(url + "/v1/models", timeout=2).status_code == 200:
                 return
         except httpx.HTTPError:
             time.sleep(0.5)
     raise TimeoutError("server did not start")
 
 
-def with_server(cmd: list[str], port: int, fn):
+def with_server(cmd: list[str], port: int, fn, timeout: float = 180):
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         url = f"http://127.0.0.1:{port}"
-        wait_ready(url, proc)
+        wait_ready(url, proc, timeout)
         return fn(url)
     finally:
         proc.terminate()
@@ -75,11 +75,20 @@ def main() -> None:
     ap.add_argument("--requests", type=int, default=24)
     ap.add_argument("--rates", type=float, nargs="+", default=[1.0, 3.0])
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--model-dir", help="existing model directory (real weights); default: random weights")
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--dtype", default="float32")
+    ap.add_argument(
+        "--vllm-python", help="python of an environment with vllm installed (adds vLLM to the comparison)"
+    )
+    ap.add_argument("--kv-blocks", type=int, default=512)
+    ap.add_argument("--name", default="cpu_online_vs_transformers")
     a = ap.parse_args()
     here = Path(__file__).parent
     with tempfile.TemporaryDirectory() as d:
-        model_dir = Path(d)
-        build_model_dir(a.preset, model_dir)
+        model_dir = Path(a.model_dir or d)
+        if not a.model_dir:
+            build_model_dir(a.preset, model_dir)
         rows = []
         for rate in a.rates:
             trace = make_trace(a.requests, rate, seed=0)
@@ -87,11 +96,13 @@ def main() -> None:
             ours_cmd = [
                 sys.executable, "-m", "llmengine.server", "--model-dir", str(model_dir), "--port", "8101",
                 "--threads", str(a.threads), "--max-batch", "8", "--max-len", "256",
-                "--kv-blocks", "512", "--prefix-cache", "--max-waiting", "1000",
+                "--device", a.device, "--dtype", a.dtype, "--kv-blocks", str(a.kv_blocks),
+                "--prefix-cache", "--max-waiting", "1000",
             ]  # fmt: skip
             base_cmd = [
                 sys.executable, str(here / "baseline_server.py"), "--model-dir", str(model_dir),
                 "--port", "8102", "--threads", str(a.threads),
+                "--device", a.device, "--dtype", a.dtype,
             ]  # fmt: skip
 
             def drive(url: str, stream: bool = False, trace=trace):
@@ -100,8 +111,15 @@ def main() -> None:
             row["ours"] = with_server(ours_cmd, 8101, drive)
             row["ours_streaming"] = with_server(ours_cmd, 8101, lambda u: drive(u, True))
             row["transformers_serial"] = with_server(base_cmd, 8102, drive)
+            if a.vllm_python:
+                vllm_cmd = [
+                    a.vllm_python, "-m", "vllm.entrypoints.openai.api_server", "--model", str(model_dir),
+                    "--served-model-name", "m", "--dtype", "half", "--max-model-len", "512",
+                    "--gpu-memory-utilization", "0.8", "--port", "8103",
+                ]  # fmt: skip
+                row["vllm"] = with_server(vllm_cmd, 8103, drive, timeout=900)
             rows.append(row)
-            for k in ("ours", "ours_streaming", "transformers_serial"):
+            for k in [k for k in ("ours", "ours_streaming", "transformers_serial", "vllm") if k in row]:
                 m = row[k]
                 print(rate, k, f"{m['throughput_tok_s']:.1f} tok/s p50 {m['latency_s']['median']:.2f}s "
                       f"p95 {m['latency_s']['p95']:.2f}s")  # fmt: skip
@@ -111,7 +129,14 @@ def main() -> None:
         "ours_flags": "max-batch 8, 512 KV blocks, prefix cache",
     }
     print(
-        BenchResult("cpu_online_vs_transformers", a.preset, "fp32", "random", {"rows": rows}, params).save()
+        BenchResult(
+            a.name,
+            a.preset if not a.model_dir else Path(a.model_dir).name,
+            a.dtype,
+            "real" if a.model_dir else "random",
+            {"rows": rows},
+            params,
+        ).save()
     )
 
 
