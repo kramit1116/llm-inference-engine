@@ -198,3 +198,9 @@ distribution exact; where vLLM's speed comes from that this engine does not have
   reasoned, not isolated by separate measurements.
 - **GPU path:** the engine places tensors on the model's device, but this has never run on a GPU. The first
   Kaggle run is expected to find problems; fixing them is part of the measure stage.
+- **Review round 1 found server bugs the unit tests missed:** (1) any exception for one request inside the engine
+  thread (an id outside the vocabulary, an out-of-range seed, a request too big for the KV pool) killed the only
+  engine thread, and later requests then queued forever; (2) the quadratic BPE merge plus tokenizing on the event loop
+  let one long word stall the whole server; (3) a non-streaming client that hung up was not noticed. All three are
+  fixed with regression tests (`tests/test_server.py`, `tests/test_tokenizer.py`); the fuzz of the engine core
+  (paging, preemption, prefix cache, cancellation) found no mismatch or leak.

@@ -20,6 +20,15 @@
 
 - M10 (build part): offline and online CPU comparison with transformers (docs/benchmarks.md), real-weight check script and Kaggle kernels written (kaggle/real_checks, kaggle/vllm_compare; the scripts are tested on a tiny model), download script, README, CI workflow, demo transcript, design retrospective, interview notes (control repo).
 
+## Review round 1 (fix stage)
+- 1 (high): ids, seeds and pool size validated at the HTTP layer; a request the engine refuses fails alone; once the
+  engine thread is dead, submit() answers 503 and queued jobs are released; Docker health check uses /readyz.
+- 2: heap-based BPE (equal to the old one on 1,500 random words and to `tokenizers`), prompt character bound, 413 for big
+  bodies, tokenizing in a thread.
+- 3: non-streaming disconnect is detected every 0.25 s and cancels the job.
+- 4: `make_tiny_model.py` needs no `transformers`, compose defaults to `./weights/tiny`, an empty model directory gives
+  a clear message, README says a model directory must exist first.
+
 ## Next (measure stage)
 - Submit kaggle/real_checks through jobs/ (kaggle-submit), collect, put raw files in results/, fill every "pending" in README and docs (logit match on real weights, int8/int4 quality, speculative acceptance, model revision pins and checksums into scripts/download_weights.py and docs/checksums/).
 - Submit kaggle/vllm_compare (GPU). The GPU path of the engine has never run: fix what breaks (device placement in generate/speculative is CPU-only on purpose; the server and ContinuousEngine are plumbed).

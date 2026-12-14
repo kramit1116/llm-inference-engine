@@ -27,12 +27,20 @@ calls the model; the engine thread never touches asyncio objects.
   `default`. Admission is deficit round-robin over tenants, weighted by token cost (prompt + max new tokens):
   a tenant that floods long requests cannot delay a light tenant by more than about one round. Fairness applies
   to admission only; once admitted, requests share the batch equally.
-- **Cancellation.** A client disconnect (or a stop string) cancels the job. The engine thread removes it
+- **Validation before the engine.** Token ids must be inside the vocabulary, seeds in `[0, 2^63)`, and prompt plus
+  `max_tokens` must fit both `max_len` and the KV block pool; otherwise the answer is 400. Text prompts longer than
+  `max_len` x (longest token in bytes) characters are refused before tokenizing, request bodies over 2 MB get 413,
+  and tokenizing runs in a worker thread (with a heap-based BPE merge, O(n log n) per word) so a long prompt cannot
+  stall other requests or `/healthz`. If the engine still refuses one request, only that request fails (400).
+- **Cancellation.** A client disconnect (or a stop string) cancels the job; for non-streaming requests the handler
+  checks for the disconnect every 0.25 s (such a request is logged and counted as `cancelled`, answered with 499). The engine thread removes it
   at its next iteration and frees its slot or KV blocks. The queue entry of a job that never started is dropped.
 - **Stop strings** are matched across token boundaries; the last `len(stop)-1` characters are held back until
   they cannot be the start of a stop string.
-- **Failure.** If the engine thread raises, all in-flight requests get an error, `/readyz` turns 503, and the
-  next requests fail rather than hang.
+- **Failure.** If the engine thread raises, every in-flight and queued request gets an error, `/readyz` turns 503,
+  and new requests are refused at once with 503 (`Retry-After`) rather than queued. The Docker health check uses
+  `/readyz`, so a dead engine marks the container unhealthy. Restarting is the recovery; the engine thread does not
+  restart itself.
 - **Logs.** One JSON line per request on the `llmengine.request` logger: id, endpoint, tenant, tokens, finish
   reason, queue time, TTFT, total time.
 

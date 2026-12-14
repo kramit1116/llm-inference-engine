@@ -20,9 +20,9 @@ ready in `kaggle/`. No pending number is guessed.
 python -m venv .venv && . .venv/bin/activate
 pip install torch                       # CPU is enough
 pip install -e ".[server,dev]"
-make check                               # lint, types, 190+ tests (about a minute)
+make check                               # lint, types, 200+ tests (about a minute)
 
-python scripts/make_tiny_model.py weights/tiny     # random weights: output text is meaningless
+python scripts/make_tiny_model.py weights/tiny     # random weights, no extra packages: output text is meaningless
 python -m llmengine.server --model-dir weights/tiny --kv-blocks 64 --prefix-cache
 curl localhost:8000/v1/completions -H 'content-type: application/json' \
   -d '{"prompt":"Hello","max_tokens":8,"temperature":0}'
@@ -30,7 +30,9 @@ curl localhost:8000/v1/completions -H 'content-type: application/json' \
 
 Real model: `python scripts/download_weights.py --model smollm2-360m-instruct --dest weights` (needs access to
 huggingface.co), then `--model-dir weights/smollm2-360m-instruct`. With Docker:
-`MODEL_DIR=./weights/tiny docker compose up`. A captured session with the tiny model (streaming, health,
+`docker compose up` (a model directory must exist first: it mounts `./weights/tiny` by default, so run
+`scripts/make_tiny_model.py` or point `MODEL_DIR` at a downloaded model; with neither, the container exits with a
+message saying so). A captured session with the tiny model (streaming, health,
 metrics, the JSON request log) is in `docs/demo-transcript.txt`.
 
 ## Architecture
