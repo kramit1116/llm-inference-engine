@@ -61,21 +61,23 @@ def main() -> None:
         base = time.perf_counter() - t0
         for k in a.ks:
             t0 = time.perf_counter()
-            acc = prop = rounds = tf = 0
+            acc = prop = rounds = tf = rej = 0
             for p in prompts:
                 _, st = generate_speculative(target, draft, p, a.new_tokens, k, sp)
-                acc, prop, rounds, tf = (
+                acc, prop, rounds, tf, rej = (
                     acc + st.accepted,
                     prop + st.proposed,
                     rounds + st.rounds,
                     tf + st.target_forwards,
+                    rej + st.rejections,
                 )
             dt = time.perf_counter() - t0
-            alpha = acc / max(1, prop)
+            alpha = acc / max(1, prop)  # accepted / proposed (includes never-judged proposals)
+            alpha_pos = acc / max(1, acc + rej)  # per-position acceptance, the alpha of Leviathan eq. 1
             row = {
-                "temperature": temp, "k": k, "acceptance_rate": alpha,
+                "temperature": temp, "k": k, "acceptance_rate": alpha, "per_position_acceptance": alpha_pos,
                 "tokens_per_round_measured": (acc + rounds) / max(1, rounds),
-                "tokens_per_round_formula": expected_tokens_per_round(alpha, k),
+                "tokens_per_round_formula": expected_tokens_per_round(alpha_pos, k),
                 "target_only_s": base, "speculative_s": dt, "speedup": base / dt,
             }  # fmt: skip
             rows.append(row)
