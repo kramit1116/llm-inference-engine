@@ -56,3 +56,10 @@
 - Offline batch-8 is 0.80x of transformers; the causes in docs/benchmarks.md are reasoned, not isolated.
 
 - Run 4 (2026-12-15): vLLM rerun collected twice (jobs -15, -16): state complete, no files. Recorded as not measured in README and docs/benchmarks.md; measure stage closed.
+
+## Fix round 2 (review after measure)
+
+- R2-1 fixed: `SpecStats.rejections` and `per_position_acceptance`; the benchmark's formula column uses it; docs/speculative.md no longer blames clustering and shows only measured columns (the recorded run predates the counter; rerun pending); regression test in tests/test_speculative.py.
+- R2-2 fixed in words (docs/benchmarks.md): GPU throughput is bound by the offered load.
+- R2-3 fixed: README download command has `--verify docs/checksums`.
+- R2-4 fixed: divergence index defaults to the shorter length.
