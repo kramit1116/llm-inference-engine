@@ -58,8 +58,10 @@ worked without changes to the engine (the device placement the server and `Conti
 | 6 req/s | ours | 107.9 | 4.8 s | 3.0 s |
 | 6 req/s | transformers, one request at a time | 23.7 | 40.6 s | |
 
-On the GPU, batching is worth 2.3x to 4.6x the throughput of the serial baseline, and the baseline queue grows without bound at
-both rates. The logits on the GPU still match `transformers` (max absolute difference 6.9e-5, `results/real_checks_360m_t4.json`).
+On the GPU, our server finished 2.3x to 4.6x the tokens per second of the serial baseline, and the baseline queue grows without bound at
+both rates. Our throughput here is bound by the offered load, not by the engine: 40 requests at 2 req/s arrive over about
+20 s and our wall time was 21.2 s, so 54 tok/s is roughly the rate at which work came in. The engine's peak throughput on the T4
+was not measured (a closed-loop or higher-rate run would), and the ratio depends on the chosen rate. The logits on the GPU still match `transformers` (max absolute difference 6.9e-5, `results/real_checks_360m_t4.json`).
 
 **vLLM: no number.** Three versions were tried (`results/vllm_attempts_run2.json`). 0.10.2 started but crashed in its tokenizer
 (`all_special_tokens_extended`, a newer `transformers` than it was built for); 0.11.2 and 0.14.1 failed in engine start-up with
