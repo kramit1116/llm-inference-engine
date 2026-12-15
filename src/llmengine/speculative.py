@@ -51,12 +51,24 @@ class SpecStats:
     rounds: int = 0
     proposed: int = 0
     accepted: int = 0
+    rejections: int = 0  # rounds that ended with a rejected draft token
     target_forwards: int = 0
     draft_forwards: int = 0
 
     @property
     def acceptance_rate(self) -> float:
         return self.accepted / self.proposed if self.proposed else 0.0
+
+    @property
+    def per_position_acceptance(self) -> float:
+        """Estimate of alpha in Leviathan eq. 1: accepted drafts over drafts that were actually judged.
+
+        Proposals after the first rejection of a round are never judged, so `accepted / proposed`
+        underestimates
+        alpha; each round judges its accepted drafts plus the one rejected draft (if any).
+        """
+        judged = self.accepted + self.rejections
+        return self.accepted / judged if judged else 0.0
 
     @property
     def tokens_per_target_forward(self) -> float:
@@ -124,6 +136,7 @@ def generate_speculative(
         n, nxt = verify(drafts, torch.stack(qs), p_probs, gen)
         stats.proposed += k
         stats.accepted += n
+        stats.rejections += 1 if n < k else 0
         new = drafts[:n] + [nxt]
         # K/V is valid for everything fed before position of the first rejected draft
         t_valid += len(committed[t_valid:]) + n

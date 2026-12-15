@@ -130,3 +130,32 @@ def test_expected_tokens_formula():
 
     assert e(0.0, 4) == 1.0 and e(1.0, 4) == 5.0
     assert abs(e(0.5, 2) - 1.75) < 1e-12  # 1 + 0.5 + 0.25
+
+
+def test_per_position_acceptance_matches_known_rate_and_formula():
+    """With a draft whose per-token acceptance is known (here p/q = 0.7 everywhere), the estimate recovers it
+    and Leviathan's formula agrees with the measured tokens per round (accepted + rounds) / rounds."""
+    from llmengine.speculative import SpecStats, expected_tokens_per_round
+
+    v, k = 4, 4
+    q = torch.full((v,), 1 / v)
+    # p(d)/q(d) < 1 for tokens 0..2 (rejections possible) and 0 for token 3
+    p = torch.tensor([0.7, 0.7, 0.7, 0.0]) * q
+    p = p / p.sum()
+    gen = torch.Generator().manual_seed(7)
+    stats = SpecStats()
+    for _ in range(6000):
+        drafts = [int(torch.multinomial(q, 1, generator=gen)) for _ in range(k)]
+        n, _ = verify(drafts, q.expand(k, v), p.expand(k + 1, v), gen)
+        stats.rounds += 1
+        stats.proposed += k
+        stats.accepted += n
+        stats.rejections += 1 if n < k else 0
+    per_pos = stats.per_position_acceptance
+    true_alpha = float((torch.minimum(p, q)).sum())  # P(accept one proposal) = sum_x min(p, q)
+    assert per_pos == pytest.approx(true_alpha, abs=0.02)
+    measured = (stats.accepted + stats.rounds) / stats.rounds
+    assert expected_tokens_per_round(per_pos, k) == pytest.approx(measured, rel=0.03)
+    # the naive accepted/proposed is lower and does not reproduce the measurement
+    assert stats.acceptance_rate < per_pos
+    assert expected_tokens_per_round(stats.acceptance_rate, k) < measured * 0.95
