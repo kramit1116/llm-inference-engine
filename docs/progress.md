@@ -34,6 +34,15 @@
 - Submit kaggle/vllm_compare (GPU). The GPU path of the engine has never run: fix what breaks (device placement in generate/speculative is CPU-only on purpose; the server and ContinuousEngine are plumbed).
 - CI: green on claude/ci (run 49410750954: test + Docker image build and compose-style smoke). One of 3 daily pushes used on 2026-12-14.
 
+## Measure stage log
+- Run 1 (kernels real-checks, vllm-compare): everything that needed the tokenizer failed with `unsupported pre-tokenizer
+  'Digits'` (SmolLM2 puts a Digits pre-tokenizer before ByteLevel). Fixed in tokenizer.py with a test against `tokenizers`
+  (and checked on the real SmolLM2-360M tokenizer.json). vLLM venvs failed because Kaggle's python has no ensurepip:
+  now virtualenv. Server stderr is now kept when the compare server dies.
+- Kernels resubmitted (job branches claude/job-llm-inference-engine-5 real_checks, -6 vllm_compare). Next: collect, put raw
+  files in results/, fill every pending, fix what the GPU path breaks.
+- Real-shape CPU comparison from run 1 (360M, 1 vs 8 sequences): 0.99x and 0.76x of transformers; to be saved in results/.
+
 ## Known problems
 - huggingface.co is blocked in the build session: real-weight checks run in Kaggle (design 3.1).
 - Paged admission has no watermark: 52 preemptions in the S5 benchmark (documented).
