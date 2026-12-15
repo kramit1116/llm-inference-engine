@@ -43,6 +43,11 @@
   files in results/, fill every pending, fix what the GPU path breaks.
 - Real-shape CPU comparison from run 1 (360M, 1 vs 8 sequences): 0.99x and 0.76x of transformers; to be saved in results/.
 
+- Run 3 (2026-12-15 ~05:00): real-checks kernel collected: logits, tokenizer, chat template and greedy (5 of 5) match on
+  real weights; int8/int4 quality and speculative acceptance saved in results/ and in README/docs. vLLM kernel
+  (llm-engine-vllm-compare, rerun with pins) collect job -15 pending; when it lands, save the raw file as
+  results/vllm_compare_t4.json, fill README "Still pending" and docs/benchmarks.md.
+
 ## Known problems
 - huggingface.co is blocked in the build session: real-weight checks run in Kaggle (design 3.1).
 - Paged admission has no watermark: 52 preemptions in the S5 benchmark (documented).
