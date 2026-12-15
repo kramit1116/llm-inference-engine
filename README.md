@@ -28,7 +28,7 @@ curl localhost:8000/v1/completions -H 'content-type: application/json' \
   -d '{"prompt":"Hello","max_tokens":8,"temperature":0}'
 ```
 
-Real model: `python scripts/download_weights.py --model smollm2-360m-instruct --dest weights` (needs access to
+Real model: `python scripts/download_weights.py --model smollm2-360m-instruct --dest weights --verify docs/checksums` (needs access to
 huggingface.co), then `--model-dir weights/smollm2-360m-instruct`. With Docker:
 `docker compose up` (a model directory must exist first: it mounts `./weights/tiny` by default, so run
 `scripts/make_tiny_model.py` or point `MODEL_DIR` at a downloaded model; with neither, the container exits with a
