@@ -8,11 +8,11 @@ change the output and a benchmark that shows what it buys. An OpenAI-compatible 
 It is a teaching and portfolio project. It is not fast: it has no custom kernels, and being slower than vLLM is
 expected (see `docs/benchmarks.md`).
 
-**What has and has not been measured.** The build session had no Hugging Face and no GPU. So everything
-below with a number was measured on a 4-core CPU with random weights of the SmolLM2 shapes (speed does not
-depend on weight values). Anything that needs the real weights (logit match on the real model, quantization
-quality, speculative acceptance) or a GPU (the vLLM comparison) is marked **pending** and has a Kaggle kernel
-ready in `kaggle/`. No pending number is guessed.
+**What has and has not been measured.** The build session had no Hugging Face and no GPU. Speed numbers below were
+measured on a 4-core CPU with random weights of the SmolLM2 shapes (speed does not depend on weight values). Everything
+that needs the real weights (logit match, quantization quality, speculative acceptance) was measured in a private
+Kaggle CPU kernel on 2026-12-15 (`kaggle/real_checks`, raw files `results/real_checks_*.json`, `results/s7_quant_quality_real.json`,
+`results/s8_speculative_real.json`). The GPU comparison with vLLM is still **pending**. No pending number is guessed.
 
 ## Quickstart
 
@@ -61,8 +61,8 @@ Each step is tested to give the same tokens as the step before it.
 | S3 to S4 | static batches, then continuous batching with chunked prefill | at 4 req/s: p95 latency 4.5 s to 2.8 s and p95 time to first token 2.7 s to 0.3 s (135M shapes) | `docs/batching.md` |
 | S5 | paged KV with preemption by recompute | 12 concurrent requests instead of 2 in the same memory; the gather costs 9% to 45% per step; 52 preemptions show the policy needs a watermark | `docs/paged-kv.md` |
 | S6 | prefix caching | with a shared 256-token system prompt, 87% of prompt tokens come from the cache and p50 TTFT drops from 6.2 s to 0.16 s; no gain, and no real loss, without sharing | `docs/prefix-caching.md` |
-| S7 | int8 / int4 weights | memory 1,447 MB to 505 MB (int8) and 364 MB (int4); **decoding is slower on CPU** (1.9x and 4.3x) because weights are expanded on every token. Quality: **pending** | `docs/quantization.md` |
-| S8 | speculative decoding with exact rejection sampling | exactness is tested (distribution tests, greedy equality). Speedup: **pending** (random unrelated models accept nothing: the overhead floor is 0.28x to 0.49x) | `docs/speculative.md` |
+| S7 | int8 / int4 weights | memory 1,447 MB to 505 MB (int8) and 364 MB (int4); **decoding is slower on CPU** (1.9x and 4.3x) because weights are expanded on every token. Perplexity on 4,096 tokens of real text (360M): fp32 17.84, int8 17.84 (greedy agreement 98%), int4 group 128 23.15 (agreement 70%) | `docs/quantization.md` |
+| S8 | speculative decoding with exact rejection sampling | exactness is tested (distribution tests, greedy equality). With SmolLM2-135M drafting for 360M on CPU the acceptance is 44% to 63%, and it is still **slower** than the target alone (0.69x to 0.84x): the draft is not cheap enough relative to the target at this size. Random unrelated models give the overhead floor of 0.28x to 0.49x | `docs/speculative.md` |
 | server | OpenAI API, SSE, cancellation, 429, fairness, metrics | tested end to end with the `openai` client | `docs/server.md` |
 
 Against `transformers` on CPU (`docs/benchmarks.md`): offline, batch 1 is the same speed (17.0 against 16.5
@@ -71,15 +71,25 @@ client, our server delivers 25.2 and 44.6 tok/s at 1 and 3 requests per second a
 one-request-at-a-time transformers server. That baseline is deliberately simple; the comparison shows what
 batching and scheduling are worth, not that this engine beats a tuned server.
 
-### Pending, with the command that will fill it
+### Real-weight checks (SmolLM2-360M and 135M, Kaggle CPU, fp32)
+
+| check | 360M | 135M |
+|---|---|---|
+| max absolute logit difference against `transformers` (211 positions) | 5.4e-5 | 1.5e-4 |
+| argmax agreement with `transformers` | 100% | 100% |
+| tokenizer equals `tokenizers` on 10 texts | yes | yes |
+| chat template equals the reference rendering | yes | yes |
+| greedy generation identical to `transformers` (32 new tokens, 5 prompts) | 3 of 5 | 4 of 5 |
+
+The greedy mismatches are not explained yet: logits agree to 1e-4, so the likely cause is near-ties flipping an argmax,
+but that has not been shown. `benchmarks/real_weight_checks.py` now records, for each differing prompt, where it differs and
+the reference's top-2 logit margin; the next kernel run will fill it (see `docs/progress.md`).
+
+### Still pending
 
 | item | how |
 |---|---|
-| logits equal to `transformers` on the real SmolLM2 weights; tokenizer and chat template equality on the real files; greedy generation equality | `kaggle/real_checks` runs `benchmarks/real_weight_checks.py` (the script itself is tested on a tiny model) |
-| int8 / int4 perplexity and greedy agreement | same kernel, `benchmarks/s7_quant_quality.py` |
-| speculative acceptance and speedup with SmolLM2-135M drafting for 360M | same kernel, `benchmarks/s8_speculative.py --target-dir ... --draft-dir ...` |
-| GPU: our engine against vLLM on a T4 | `kaggle/vllm_compare` (records which vLLM versions install and serve) |
-| model revision pins and checksums | recorded by the first kernel run (`docs/models.md`) |
+| ours against vLLM on a T4 | `kaggle/vllm_compare`; the first run died on the tokenizer bug and the vLLM install, both fixed, rerun submitted |
 
 ## How correctness is checked
 

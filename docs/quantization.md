@@ -43,8 +43,17 @@ also includes unpacking and scale multiplication. The speed gain from quantizati
 bytes inside the kernel, which this implementation does not do. So the honest summary is: this code
 demonstrates the formats and the memory saving, and it is not a fast quantized engine.
 
-## Results: quality (pending)
+## Results: quality
 
-Perplexity on a fixed text slice and teacher-forced greedy agreement with fp32 need the real SmolLM2 weights,
-which the build session cannot download. `benchmarks/s7_quant_quality.py` computes both and is meant to run in
-a Kaggle kernel. Until that run is in `results/`, there is no quality number for quantization in this repo.
+Real SmolLM2-360M-Instruct weights, Kaggle CPU kernel, 2026-12-15; `results/s7_quant_quality_real.json`
+(`benchmarks/s7_quant_quality.py`; perplexity over 4,096 tokens of text in windows of 512; greedy agreement over 16 prompts
+against the fp32 model, teacher-forced).
+
+| variant | weights | perplexity | greedy agreement with fp32 |
+|---|---|---|---|
+| fp32 | 1,447 MB | 17.837 | 100% |
+| int8 (per-channel) | 505 MB | 17.836 | 98.4% |
+| int4 (group 128) | 364 MB | 23.149 | 69.5% |
+
+int8 is free in perplexity terms and costs about 1.6% of greedy tokens; int4 at group size 128 costs 30% more perplexity and
+changes 30% of greedy choices. One text slice and one model: the ranking is the finding, not the exact percentages.

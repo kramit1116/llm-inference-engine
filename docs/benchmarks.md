@@ -53,10 +53,7 @@ with measurements when the run exists: vLLM will be much faster, because it has 
 kernels, CUDA graphs and a C++ scheduler, none of which exist in this engine. Until `results/` holds that run,
 this repo makes no GPU claim.
 
-## Still pending (need real weights or a GPU)
+## Still pending
 
-- Logit match against `transformers` on the real SmolLM2-360M weights, tokenizer equality on the real vocabulary.
-- Perplexity and greedy agreement for int8/int4 (`benchmarks/s7_quant_quality.py`).
-- Acceptance rate and speedup of speculative decoding with SmolLM2-135M drafting for 360M
-  (`benchmarks/s8_speculative.py --target-dir ... --draft-dir ...`).
-- The vLLM comparison on a GPU.
+- The vLLM comparison on a GPU (above).
+- The cause of the greedy-generation mismatches against `transformers` (README, "Real-weight checks").

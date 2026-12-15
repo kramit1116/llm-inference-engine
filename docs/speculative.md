@@ -55,6 +55,24 @@ says nothing about the benefit. **The real speedup depends on how often a real d
 target model, which needs the real SmolLM2 weights.** The same script runs with `--target-dir` and `--draft-dir`
 on Kaggle. Until that run is in `results/`, this repo makes no claim about speculative speedup.
 
+## Real weights: SmolLM2-135M drafting for SmolLM2-360M
+
+Kaggle CPU kernel, fp32, 4 threads, 6 prompts of 48 new tokens, `results/s8_speculative_real.json`, 2026-12-15:
+
+| temperature | k | acceptance | tokens per target pass (measured / formula) | speculative vs target alone |
+|---|---|---|---|---|
+| 0 | 2 | 60% | 2.20 / 1.96 | 0.78x |
+| 0 | 4 | 44% | 2.78 / 1.77 | 0.69x |
+| 1.0 | 2 | 63% | 2.26 / 2.03 | 0.84x |
+| 1.0 | 4 | 49% | 2.98 / 1.92 | 0.76x |
+
+Acceptance is real (44% to 63%), so each target pass yields 2.2 to 3.0 tokens, yet every row is **slower** than the target
+alone. The draft (135M) is more than a third of the target (360M), on a CPU every extra forward pass costs time, and this
+engine's per-step overhead is not small; the saving of target passes does not pay for the draft steps. Speculative decoding
+helps when the draft is much cheaper than the target or the target pass is memory-bound on a GPU, which was not tested here.
+The "formula" column assumes independent acceptance and is lower than the measurement; acceptance is probably clustered (runs of easy tokens) rather than
+independent, but that was not tested.
+
 For planning, the expected number of tokens per target pass with per-token acceptance `a` is
 `(1 - a^(k+1)) / (1 - a)` (`expected_tokens_per_round`); it is printed next to the measured value in every row
 of the results file.

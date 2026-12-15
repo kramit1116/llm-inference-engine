@@ -3,7 +3,7 @@
 `python -m llmengine.server --model-dir DIR [--kv-blocks N --prefix-cache --max-batch 8 ...]`, or
 `MODEL_DIR=... docker compose up`. `DIR` holds `config.json`, `*.safetensors`, `tokenizer.json` and
 `tokenizer_config.json` (chat template and `eos_token`). The model download script is described in
-`docs/models.md` (pending: the build session cannot reach Hugging Face).
+`docs/models.md` (checksums recorded).
 
 | endpoint | purpose |
 |---|---|
