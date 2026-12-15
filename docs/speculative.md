@@ -59,19 +59,29 @@ on Kaggle. Until that run is in `results/`, this repo makes no claim about specu
 
 Kaggle CPU kernel (rerun, commit 0b5a001), fp32, 4 threads, 6 prompts of 48 new tokens, `results/s8_speculative_real.json`, 2026-12-15:
 
-| temperature | k | acceptance | tokens per target pass (measured / formula) | speculative vs target alone |
+| temperature | k | accepted / proposed | tokens per round (measured) | speculative vs target alone |
 |---|---|---|---|---|
-| 0 | 2 | 60% | 2.20 / 1.96 | 0.81x |
-| 0 | 4 | 44% | 2.78 / 1.77 | 0.72x |
-| 1.0 | 2 | 63% | 2.26 / 2.03 | 0.84x |
-| 1.0 | 4 | 49% | 2.98 / 1.92 | 0.76x |
+| 0 | 2 | 60% | 2.20 | 0.81x |
+| 0 | 4 | 44% | 2.78 | 0.72x |
+| 1.0 | 2 | 63% | 2.26 | 0.84x |
+| 1.0 | 4 | 49% | 2.98 | 0.76x |
 
-Acceptance is real (44% to 63%), so each target pass yields 2.2 to 3.0 tokens, yet every row is **slower** than the target
-alone. The draft (135M) is more than a third of the target (360M), on a CPU every extra forward pass costs time, and this
-engine's per-step overhead is not small; the saving of target passes does not pay for the draft steps. Speculative decoding
-helps when the draft is much cheaper than the target or the target pass is memory-bound on a GPU, which was not tested here.
-The "formula" column assumes independent acceptance and is lower than the measurement; acceptance is probably clustered (runs of easy tokens) rather than
-independent, but that was not tested.
+"Tokens per round" is `(accepted + rounds) / rounds`, one target pass per round (the first token comes from the prompt pass
+and is not counted). Acceptance is real (44% to 63% of proposals), so each target pass yields 2.2 to 3.0 tokens, yet every
+row is **slower** than the target alone. The draft (135M) is more than a third of the target (360M), on a CPU every extra
+forward pass costs time, and this engine's per-step overhead is not small; the saving of target passes does not pay for the
+draft steps. Speculative decoding helps when the draft is much cheaper than the target or the target pass is memory-bound
+on a GPU, which was not tested here.
+
+**What the recorded runs do not contain.** An earlier version of this table had a "formula" column that disagreed with the
+measurement, and the gap was put down to clustered acceptance. That was wrong: the column fed `accepted / proposed` into
+Leviathan's eq. 1, but that ratio counts proposals after the first rejection of a round, which are never judged. By
+construction measured tokens per round is `1 + k * (accepted / proposed)`, so the two could never agree. The column was
+removed. The code now counts rejections (`SpecStats.rejections`) and estimates the per-position acceptance as
+`accepted / (accepted + rejections)` (`SpecStats.per_position_acceptance`, also written to the results file by
+`benchmarks/s8_speculative.py`). `tests/test_speculative.py` checks on a draft with a known acceptance that this estimate
+recovers it and that the formula then matches the measured tokens per round. The recorded Kaggle run predates this counter,
+so the table above has only measured numbers; a rerun is pending.
 
 For planning, the expected number of tokens per target pass with per-token acceptance `a` is
 `(1 - a^(k+1)) / (1 - a)` (`expected_tokens_per_round`); it is printed next to the measured value in every row
