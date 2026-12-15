@@ -54,3 +54,5 @@
 - Most benchmarks are single runs; repeat them when producing final numbers.
 - Model shapes in presets.py are from the public SmolLM2 configs; verified only by the Kaggle run.
 - Offline batch-8 is 0.80x of transformers; the causes in docs/benchmarks.md are reasoned, not isolated.
+
+- Run 4 (2026-12-15): vLLM rerun collected twice (jobs -15, -16): state complete, no files. Recorded as not measured in README and docs/benchmarks.md; measure stage closed.

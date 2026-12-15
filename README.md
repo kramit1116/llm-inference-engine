@@ -12,7 +12,7 @@ expected (see `docs/benchmarks.md`).
 measured on a 4-core CPU with random weights of the SmolLM2 shapes (speed does not depend on weight values). Everything
 that needs the real weights (logit match, quantization quality, speculative acceptance) was measured in a private
 Kaggle CPU kernel on 2026-12-15 (`kaggle/real_checks`, raw files `results/real_checks_*.json`, `results/s7_quant_quality_real.json`,
-`results/s8_speculative_real.json`). The GPU comparison with vLLM is still **pending**. No pending number is guessed.
+`results/s8_speculative_real.json`). The GPU comparison with vLLM was **not obtained**: vLLM would not start on the Kaggle T4. No pending number is guessed.
 
 ## Quickstart
 
@@ -95,7 +95,7 @@ serial transformers, with the same logits. vLLM could not be started in this env
 
 | item | how |
 |---|---|
-| ours against vLLM on a T4 | `kaggle/vllm_compare`; two runs so far: the engine ran on the GPU, vLLM did not start; rerun with a different environment submitted |
+| ours against vLLM on a T4 | not measured: `kaggle/vllm_compare` ran three times; the engine ran on the GPU, vLLM did not start (`results/vllm_attempts_run2.json`), and the last rerun returned no files |
 
 ## How correctness is checked
 

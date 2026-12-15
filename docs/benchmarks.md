@@ -64,9 +64,10 @@ both rates. The logits on the GPU still match `transformers` (max absolute diffe
 **vLLM: no number.** Three versions were tried (`results/vllm_attempts_run2.json`). 0.10.2 started but crashed in its tokenizer
 (`all_special_tokens_extended`, a newer `transformers` than it was built for); 0.11.2 and 0.14.1 failed in engine start-up with
 the root cause outside the part of the log that was kept. The kernel was changed (pin `transformers<4.57`, force a Triton or
-xformers attention backend, `--enforce-eager`, keep 6,000 characters of log) and resubmitted. Until a vLLM run is in
-`results/`, this repo makes no claim about how far this engine is from vLLM.
+xformers attention backend, `--enforce-eager`, keep 6,000 characters of log) and resubmitted. That rerun
+(`llm-engine-vllm-compare`) ended without any output file: two collect jobs returned state `complete` and no files, so no
+raw result exists and none is claimed. The measure stage stopped here. Until a vLLM run is in `results/`, this repo makes no claim about how far this engine is from vLLM.
 
 ## Still pending
 
-- The vLLM comparison (above): a rerun with a fixed environment is submitted.
+- The vLLM comparison (above): not measured. Three vLLM versions failed to start on the T4 and the last rerun produced no output; it needs a person to look at the Kaggle kernel log. It is not a claim of this repo.
