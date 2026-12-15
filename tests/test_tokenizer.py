@@ -140,3 +140,46 @@ def test_max_token_bytes_bounds_the_token_count(pair):
     assert m >= 1
     for text in ("The quick brown fox", "東京 😀 " * 5, "x" * 100):
         assert len(ours.encode(text)) >= len(text.encode("utf-8")) / m - 1e-9
+
+
+@pytest.fixture(scope="module")
+def digits_pair(tmp_path_factory):
+    """SmolLM2 layout: Digits(individual_digits) then ByteLevel with its regex."""
+    tk = Tokenizer(models.BPE())
+    tk.pre_tokenizer = pre_tokenizers.Sequence(
+        [
+            pre_tokenizers.Digits(individual_digits=True),
+            pre_tokenizers.ByteLevel(add_prefix_space=False),
+        ]
+    )
+    tk.decoder = decoders.ByteLevel()
+    trainer = trainers.BpeTrainer(
+        vocab_size=400,
+        special_tokens=SPECIALS,
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+    )
+    tk.train_from_iterator(CORPUS, trainer)
+    path = tmp_path_factory.mktemp("tokd") / "tokenizer.json"
+    tk.save(str(path))
+    return tk, BPETokenizer.from_file(path)
+
+
+@pytest.mark.parametrize("text", TEXTS + ["a1b22 c 333.5", " 42", "x²y ½ 9", "v1.2.3-rc4"])
+def test_digits_pre_tokenizer_equals_reference(digits_pair, text):
+    ref, ours = digits_pair
+    assert ours.encode(text) == ref.encode(text).ids
+    assert ours.decode(ours.encode(text)) == text
+
+
+def test_digits_without_individual_flag_is_rejected():
+    import json
+
+    d = {
+        "model": {"type": "BPE", "vocab": {}, "merges": []},
+        "pre_tokenizer": {
+            "type": "Sequence",
+            "pretokenizers": [{"type": "Digits", "individual_digits": False}],
+        },
+    }
+    with pytest.raises(ValueError, match="individual_digits"):
+        BPETokenizer.from_json(json.loads(json.dumps(d)))

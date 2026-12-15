@@ -39,6 +39,7 @@ class BPETokenizer:
         merges: list[tuple[str, str]],
         added_tokens: dict[str, int],
         pattern: str = GPT2_PATTERN,
+        individual_digits: bool = False,
     ) -> None:
         self.vocab = vocab
         self.inv_vocab = {i: t for t, i in vocab.items()}
@@ -47,6 +48,9 @@ class BPETokenizer:
         self.added = added_tokens
         self.ranks = {pair: i for i, pair in enumerate(merges)}
         self.pattern = regex.compile(pattern)
+        # SmolLM2: a Digits pre-tokenizer runs before the regex and makes every digit its own piece.
+        self.individual_digits = individual_digits
+        self._digit_split = regex.compile(r"\p{N}|[^\p{N}]+")
         self.special_re = (
             regex.compile(
                 "(" + "|".join(regex.escape(t) for t in sorted(added_tokens, key=len, reverse=True)) + ")"
@@ -77,11 +81,11 @@ class BPETokenizer:
             or model.get("end_of_word_suffix")
         ):
             raise ValueError("this BPE variant is not supported")
-        pattern = _find_pattern(d.get("pre_tokenizer"))
+        pattern, digits = _find_pattern(d.get("pre_tokenizer"))
         merges = [tuple(m.split(" ", 1)) if isinstance(m, str) else tuple(m) for m in model["merges"]]
         added = {t["content"]: t["id"] for t in d.get("added_tokens", [])}
         vocab = {t: i for t, i in model["vocab"].items()}
-        return cls(vocab, merges, added, pattern)  # type: ignore[arg-type]
+        return cls(vocab, merges, added, pattern, digits)  # type: ignore[arg-type]
 
     @property
     def vocab_size(self) -> int:
@@ -148,6 +152,17 @@ class BPETokenizer:
             self._max_token_bytes = max(lens + [1])
         return self._max_token_bytes
 
+    def _pieces(self, chunk: str) -> list[str]:
+        if not self.individual_digits:
+            return self.pattern.findall(chunk)
+        out: list[str] = []
+        for seg in self._digit_split.findall(chunk):
+            if len(seg) == 1 and seg.isnumeric():
+                out.append(seg)
+            else:
+                out.extend(self.pattern.findall(seg))
+        return out
+
     def encode(self, text: str, allow_special: bool = True) -> list[int]:
         out: list[int] = []
         chunks = self.special_re.split(text) if (self.special_re and allow_special) else [text]
@@ -157,7 +172,7 @@ class BPETokenizer:
             if allow_special and chunk in self.added:
                 out.append(self.added[chunk])
                 continue
-            for piece in self.pattern.findall(chunk):
+            for piece in self._pieces(chunk):
                 word = "".join(self.b2u[b] for b in piece.encode("utf-8"))
                 out.extend(self._bpe(word))
         return out
@@ -175,8 +190,8 @@ class BPETokenizer:
         return b"".join(self.token_bytes(i) for i in ids).decode("utf-8", errors="replace")
 
 
-def _find_pattern(pre: dict[str, Any] | None) -> str:
-    """Pull the split regex out of the pre_tokenizer description, or fall back to GPT-2's."""
+def _find_pattern(pre: dict[str, Any] | None) -> tuple[str, bool]:
+    """Pull the split regex (and whether digits are split one by one) out of the pre_tokenizer description."""
     if pre is None:
         raise ValueError("a pre_tokenizer is required")
     kind = pre.get("type")
@@ -185,22 +200,29 @@ def _find_pattern(pre: dict[str, Any] | None) -> str:
             raise ValueError("ByteLevel without regex is not supported")
         if pre.get("add_prefix_space"):
             raise ValueError("add_prefix_space is not supported")
-        return GPT2_PATTERN
+        return GPT2_PATTERN, False
     if kind == "Sequence":
         pattern = None
+        digits = False
         for sub in pre["pretokenizers"]:
             if sub["type"] == "Split":
                 if sub.get("behavior") != "Isolated" or sub.get("invert"):
                     raise ValueError("only Isolated, non-inverted Split is supported")
                 pattern = sub["pattern"]["Regex"]
+            elif sub["type"] == "Digits":
+                if not sub.get("individual_digits"):
+                    raise ValueError("Digits without individual_digits is not supported")
+                digits = True
             elif sub["type"] == "ByteLevel":
-                if sub.get("use_regex", False) or sub.get("add_prefix_space"):
+                if sub.get("add_prefix_space"):
                     raise ValueError("unsupported ByteLevel options inside Sequence")
+                if sub.get("use_regex", False):
+                    pattern = pattern or GPT2_PATTERN
             else:
                 raise ValueError(f"unsupported pre-tokenizer {sub['type']!r}")
         if pattern is None:
             raise ValueError("no Split pattern found")
-        return pattern
+        return pattern, digits
     raise ValueError(f"unsupported pre-tokenizer {kind!r}")
 
 
