@@ -1,0 +1,41 @@
+{
+  "commit": "9d54930",
+  "date": "2026-12-15T03:49:23+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "gpu": "Tesla T4",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.13.16",
+    "threads": 2,
+    "torch": "2.11.0+cu130"
+  },
+  "metrics": {
+    "chat_template": {
+      "checked": true,
+      "mismatches": 0,
+      "passed": true
+    },
+    "greedy_generation": {
+      "identical": 3,
+      "new_tokens": 32,
+      "prompts": 5
+    },
+    "logits": {
+      "argmax_agreement": 1.0,
+      "max_abs_diff": 6.866455078125e-05,
+      "passed": true,
+      "positions": 211,
+      "tolerance": 0.001
+    },
+    "tokenizer": {
+      "mismatches": 0,
+      "passed": true,
+      "texts": 10
+    }
+  },
+  "model": "smollm2-360m-instruct",
+  "name": "real_checks_gpu_env",
+  "params": {},
+  "weights": "real"
+}

@@ -45,15 +45,28 @@ tokens per second of the serial baseline. A run with streaming enabled (also in 
 same throughput. Its time-to-first-token is not reported here: with random weights most sampled ids have no
 text, so the first SSE chunk with content arrives only at the end.
 
-## GPU: ours against vLLM (pending)
+## GPU (Tesla T4, Kaggle): ours against transformers; vLLM did not start
 
-Not run yet. It needs a Kaggle T4 kernel with a vLLM version that supports compute capability 7.5 (to be
-checked at run time and recorded), the same model, trace and client as above. Expected and to be explained
-with measurements when the run exists: vLLM will be much faster, because it has fused attention and sampling
-kernels, CUDA graphs and a C++ scheduler, none of which exist in this engine. Until `results/` holds that run,
-this repo makes no GPU claim.
+`results/gpu_online_ours_vs_transformers_t4.json`, 2026-12-15, SmolLM2-360M-Instruct in fp16, 40 requests per rate on a Poisson
+trace through the same client, max batch 8, 512 KV blocks, prefix cache on. This is the first time the engine ran on a GPU; it
+worked without changes to the engine (the device placement the server and `ContinuousEngine` already had was enough).
+
+| rate | server | tokens/s | p95 latency | p95 time to first token |
+|---|---|---|---|---|
+| 2 req/s | ours | 54.2 | 2.6 s | 0.29 s |
+| 2 req/s | transformers, one request at a time | 23.2 | 29.6 s | |
+| 6 req/s | ours | 107.9 | 4.8 s | 3.0 s |
+| 6 req/s | transformers, one request at a time | 23.7 | 40.6 s | |
+
+On the GPU, batching is worth 2.3x to 4.6x the throughput of the serial baseline, and the baseline queue grows without bound at
+both rates. The logits on the GPU still match `transformers` (max absolute difference 6.9e-5, `results/real_checks_360m_t4.json`).
+
+**vLLM: no number.** Three versions were tried (`results/vllm_attempts_run2.json`). 0.10.2 started but crashed in its tokenizer
+(`all_special_tokens_extended`, a newer `transformers` than it was built for); 0.11.2 and 0.14.1 failed in engine start-up with
+the root cause outside the part of the log that was kept. The kernel was changed (pin `transformers<4.57`, force a Triton or
+xformers attention backend, `--enforce-eager`, keep 6,000 characters of log) and resubmitted. Until a vLLM run is in
+`results/`, this repo makes no claim about how far this engine is from vLLM.
 
 ## Still pending
 
-- The vLLM comparison on a GPU (above).
-- The cause of the greedy-generation mismatches against `transformers` (README, "Real-weight checks").
+- The vLLM comparison (above): a rerun with a fixed environment is submitted.

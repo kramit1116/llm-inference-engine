@@ -86,6 +86,7 @@ def main() -> None:
     ap.add_argument("--model-dir", help="existing model directory (real weights); default: random weights")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--dtype", default="float32")
+    ap.add_argument("--vllm-flags", default="", help="extra flags for the vLLM server, e.g. --enforce-eager")
     ap.add_argument(
         "--vllm-python", help="python of an environment with vllm installed (adds vLLM to the comparison)"
     )
@@ -123,7 +124,7 @@ def main() -> None:
                 vllm_cmd = [
                     a.vllm_python, "-m", "vllm.entrypoints.openai.api_server", "--model", str(model_dir),
                     "--served-model-name", "m", "--dtype", "half", "--max-model-len", "512",
-                    "--gpu-memory-utilization", "0.8", "--port", "8103",
+                    "--gpu-memory-utilization", "0.8", "--port", "8103", *a.vllm_flags.split(),
                 ]  # fmt: skip
                 row["vllm"] = with_server(vllm_cmd, 8103, drive, timeout=900)
             rows.append(row)

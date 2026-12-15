@@ -92,13 +92,20 @@ def main() -> None:
         ids = tok.encode(text)[:48]
         if not ids:
             continue
+        eos = hf.generation_config.eos_token_id
+        stops = frozenset([eos] if isinstance(eos, int) else (eos or []))
         with torch.no_grad():
+            # Both sides stop at the end-of-sequence token. (An earlier version forced `min_new_tokens` on the
+            # reference, which forbids that token, so a prompt whose greedy decoding wants to stop differed.)
             want_ids = hf.generate(
-                torch.tensor([ids]), max_new_tokens=a.new_tokens, min_new_tokens=a.new_tokens,
-                do_sample=False, pad_token_id=0,
+                torch.tensor([ids]), max_new_tokens=a.new_tokens, do_sample=False, pad_token_id=0,
             )[0, len(ids):].tolist()  # fmt: skip
+        for i, t in enumerate(want_ids):
+            if t in stops:
+                want_ids = want_ids[: i + 1]
+                break
         gen_total += 1
-        got_ids = generate_cached(ours, ids, a.new_tokens).token_ids
+        got_ids = generate_cached(ours, ids, a.new_tokens, stop_ids=stops).token_ids
         gen_equal += got_ids == want_ids
         if got_ids != want_ids:
             j = next(i for i, (x, y) in enumerate(zip(got_ids, want_ids, strict=False)) if x != y)

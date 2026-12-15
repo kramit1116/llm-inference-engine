@@ -81,15 +81,22 @@ batching and scheduling are worth, not that this engine beats a tuned server.
 | chat template equals the reference rendering | yes | yes |
 | greedy generation identical to `transformers` (32 new tokens, 5 prompts) | 3 of 5 | 4 of 5 |
 
-The greedy mismatches are not explained yet: logits agree to 1e-4, so the likely cause is near-ties flipping an argmax,
-but that has not been shown. `benchmarks/real_weight_checks.py` now records, for each differing prompt, where it differs and
-the reference's top-2 logit margin; the next kernel run will fill it (see `docs/progress.md`).
+The greedy mismatches (prompts 0 and 3 for 360M, prompt 0 for 135M) are a flaw in the check, not in the engine. The first
+kernel run's log shows the first difference at a position where our token is 2 (the end-of-sequence token) and the reference's is 198
+(a newline), with the logits at that position equal to 1.5e-5 and the reference's margin 0.6 (not a near-tie). The check asked the reference
+for `min_new_tokens=32`, which forbids the end token, so a prompt whose greedy decoding wants to stop "differed". The check now lets both stop at the end
+token (`benchmarks/real_weight_checks.py`); the table's 3 of 5 and 4 of 5 are from the old check, and a rerun is submitted.
+
+### GPU (Tesla T4)
+
+`results/gpu_online_ours_vs_transformers_t4.json`: at 2 and 6 requests per second the engine delivers 54 and 108 tokens/s, against 23 for
+serial transformers, with the same logits. vLLM could not be started in this environment yet (`docs/benchmarks.md`).
 
 ### Still pending
 
 | item | how |
 |---|---|
-| ours against vLLM on a T4 | `kaggle/vllm_compare`; the first run died on the tokenizer bug and the vLLM install, both fixed, rerun submitted |
+| ours against vLLM on a T4 | `kaggle/vllm_compare`; two runs so far: the engine ran on the GPU, vLLM did not start; rerun with a different environment submitted |
 
 ## How correctness is checked
 

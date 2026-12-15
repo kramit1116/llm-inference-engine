@@ -71,5 +71,9 @@ if ok:
         SRC,
     )
     sh("cpu_vs_hf_real_shapes", f"{py} benchmarks/cpu_offline_vs_transformers.py --preset smollm2-360m", SRC)
+# The checkout carries the results committed earlier; copy only what this run wrote there (newer than the clone),
+# so a committed file can never replace the file of this run.
+started = os.path.getmtime(f"{SRC}/pyproject.toml")
 for f in glob.glob(f"{SRC}/results/*.json"):
-    shutil.copy(f, RES)
+    if os.path.getmtime(f) > started + 1 and not os.path.exists(f"{RES}/{os.path.basename(f)}"):
+        shutil.copy(f, RES)
