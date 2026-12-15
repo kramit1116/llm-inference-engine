@@ -108,7 +108,10 @@ def main() -> None:
         got_ids = generate_cached(ours, ids, a.new_tokens, stop_ids=stops).token_ids
         gen_equal += got_ids == want_ids
         if got_ids != want_ids:
-            j = next(i for i, (x, y) in enumerate(zip(got_ids, want_ids, strict=False)) if x != y)
+            j = next(
+                (i for i, (x, y) in enumerate(zip(got_ids, want_ids, strict=False)) if x != y),
+                min(len(got_ids), len(want_ids)),
+            )
             with torch.no_grad():
                 row = hf(torch.tensor([ids + want_ids[:j]])).logits[0, -1].float()
                 ours_row = ours(torch.tensor([ids + want_ids[:j]]))[0, -1].float()
