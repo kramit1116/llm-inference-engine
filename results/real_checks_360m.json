@@ -1,6 +1,6 @@
 {
-  "commit": "9d54930",
-  "date": "2026-12-15T03:00:14+00:00",
+  "commit": "0b5a001",
+  "date": "2026-12-15T04:08:05+00:00",
   "dtype": "fp32",
   "hardware": {
     "cpu_count": 4,
@@ -16,7 +16,8 @@
       "passed": true
     },
     "greedy_generation": {
-      "identical": 3,
+      "divergences": [],
+      "identical": 5,
       "new_tokens": 32,
       "prompts": 5
     },

@@ -1,6 +1,6 @@
 {
-  "commit": "9d54930",
-  "date": "2026-12-15T03:17:22+00:00",
+  "commit": "0b5a001",
+  "date": "2026-12-15T04:26:04+00:00",
   "dtype": "fp32",
   "hardware": {
     "cpu_count": 4,
@@ -14,9 +14,9 @@
       {
         "acceptance_rate": 0.6,
         "k": 2,
-        "speculative_s": 37.227780419000055,
-        "speedup": 0.7824718898130496,
-        "target_only_s": 29.129691698000215,
+        "speculative_s": 37.459023579999894,
+        "speedup": 0.8088290238343709,
+        "target_only_s": 30.297945475999995,
         "temperature": 0.0,
         "tokens_per_round_formula": 1.96,
         "tokens_per_round_measured": 2.2
@@ -24,9 +24,9 @@
       {
         "acceptance_rate": 0.44471153846153844,
         "k": 4,
-        "speculative_s": 42.09667502699995,
-        "speedup": 0.6919713179085291,
-        "target_only_s": 29.129691698000215,
+        "speculative_s": 42.173663240999986,
+        "speedup": 0.7184091479761529,
+        "target_only_s": 30.297945475999995,
         "temperature": 0.0,
         "tokens_per_round_formula": 1.769542080402491,
         "tokens_per_round_measured": 2.7788461538461537
@@ -34,9 +34,9 @@
       {
         "acceptance_rate": 0.6309523809523809,
         "k": 2,
-        "speculative_s": 34.90465561699989,
-        "speedup": 0.841163886908553,
-        "target_only_s": 29.360535790000085,
+        "speculative_s": 35.84957373799989,
+        "speedup": 0.8381665445619969,
+        "target_only_s": 30.04791334399988,
         "temperature": 1.0,
         "tokens_per_round_formula": 2.0290532879818595,
         "tokens_per_round_measured": 2.261904761904762
@@ -44,9 +44,9 @@
       {
         "acceptance_rate": 0.4948453608247423,
         "k": 4,
-        "speculative_s": 38.602138088000174,
-        "speedup": 0.7605935122833798,
-        "target_only_s": 29.360535790000085,
+        "speculative_s": 39.610024592999935,
+        "speedup": 0.7585936553371917,
+        "target_only_s": 30.04791334399988,
         "temperature": 1.0,
         "tokens_per_round_formula": 1.9208532937254963,
         "tokens_per_round_measured": 2.979381443298969
