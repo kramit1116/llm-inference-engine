@@ -47,7 +47,11 @@ vllm_py = None
 for ver in CANDIDATES:
     env = f"{W}/venv_{ver}"
     t0 = time.time()
-    a = run(f"{py} -m venv {env} && {env}/bin/pip install -q vllm=={ver}", timeout=2400)
+    # Kaggle's python has no ensurepip, so `-m venv` fails; virtualenv ships its own pip.
+    a = run(
+        f"{py} -m pip install -q virtualenv && {py} -m virtualenv -q {env} && {env}/bin/pip install -q vllm=={ver}",
+        timeout=2400,
+    )
     entry = {"version": ver, "install_exit": a.returncode, "install_stderr_tail": a.stderr[-800:]}
     if a.returncode == 0:
         p = subprocess.Popen(

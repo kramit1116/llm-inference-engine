@@ -59,14 +59,22 @@ def wait_ready(url: str, proc: subprocess.Popen, timeout: float = 180) -> None:
 
 
 def with_server(cmd: list[str], port: int, fn, timeout: float = 180):
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    import tempfile
+
+    errf = tempfile.TemporaryFile(mode="w+")
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=errf)
     try:
         url = f"http://127.0.0.1:{port}"
-        wait_ready(url, proc, timeout)
+        try:
+            wait_ready(url, proc, timeout)
+        except (RuntimeError, TimeoutError) as e:
+            errf.seek(0)
+            raise RuntimeError(f"{e}; server stderr tail:\n{errf.read()[-2000:]}") from e
         return fn(url)
     finally:
         proc.terminate()
         proc.wait(timeout=20)
+        errf.close()
 
 
 def main() -> None:
