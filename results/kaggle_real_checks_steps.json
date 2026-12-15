@@ -1,0 +1,38 @@
+{
+  "clone": {
+    "exit": 0,
+    "seconds": 0.3
+  },
+  "install": {
+    "exit": 0,
+    "seconds": 10.5
+  },
+  "download": {
+    "exit": 0,
+    "seconds": 13.4
+  },
+  "eval_text": {
+    "exit": 0,
+    "seconds": 3.0
+  },
+  "checks_360m": {
+    "exit": 0,
+    "seconds": 79.9
+  },
+  "checks_135m": {
+    "exit": 0,
+    "seconds": 31.1
+  },
+  "quant_quality": {
+    "exit": 0,
+    "seconds": 775.7
+  },
+  "speculative": {
+    "exit": 0,
+    "seconds": 220.0
+  },
+  "cpu_vs_hf_real_shapes": {
+    "exit": 0,
+    "seconds": 122.3
+  }
+}

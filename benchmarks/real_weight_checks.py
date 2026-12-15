@@ -87,6 +87,7 @@ def main() -> None:
                 chat_mismatch.append(conv)
     # 4. greedy generation
     gen_equal, gen_total = 0, 0
+    divergences: list[dict] = []  # where a prompt differs and how close the reference's top two choices were
     for text in TEXTS[:5]:
         ids = tok.encode(text)[:48]
         if not ids:
@@ -97,7 +98,21 @@ def main() -> None:
                 do_sample=False, pad_token_id=0,
             )[0, len(ids):].tolist()  # fmt: skip
         gen_total += 1
-        gen_equal += generate_cached(ours, ids, a.new_tokens).token_ids == want_ids
+        got_ids = generate_cached(ours, ids, a.new_tokens).token_ids
+        gen_equal += got_ids == want_ids
+        if got_ids != want_ids:
+            j = next(i for i, (x, y) in enumerate(zip(got_ids, want_ids, strict=False)) if x != y)
+            with torch.no_grad():
+                row = hf(torch.tensor([ids + want_ids[:j]])).logits[0, -1].float()
+                ours_row = ours(torch.tensor([ids + want_ids[:j]]))[0, -1].float()
+            top = row.topk(2)
+            divergences.append({
+                "prompt": TEXTS.index(text), "first_difference_at": j,
+                "reference_top2_margin": round((top.values[0] - top.values[1]).item(), 6),
+                "reference_token": want_ids[j], "our_token": got_ids[j],
+                "our_token_is_reference_second": got_ids[j] == top.indices[1].item(),
+                "max_abs_logit_diff_here": round((ours_row - row).abs().max().item(), 6),
+            })  # fmt: skip
     metrics = {
         "logits": {
             "max_abs_diff": worst, "tolerance": a.tolerance, "passed": worst <= a.tolerance,
@@ -107,7 +122,10 @@ def main() -> None:
         "chat_template": {
             "checked": bool(template), "mismatches": len(chat_mismatch), "passed": not chat_mismatch,
         },
-        "greedy_generation": {"prompts": gen_total, "identical": gen_equal, "new_tokens": a.new_tokens},
+        "greedy_generation": {
+            "prompts": gen_total, "identical": gen_equal,
+            "new_tokens": a.new_tokens, "divergences": divergences,
+        },
     }  # fmt: skip
     print(metrics)
     BenchResult(a.name, a.label or d.name, "fp32", "real", metrics).save(a.out)

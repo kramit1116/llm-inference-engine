@@ -38,7 +38,8 @@ sh(
 py = sys.executable
 ok = sh(
     "download",
-    f"{py} scripts/download_weights.py --model smollm2-360m-instruct --model smollm2-135m-instruct --dest {W}/weights",
+    f"{py} scripts/download_weights.py --model smollm2-360m-instruct --model smollm2-135m-instruct "
+    f"--dest {W}/weights --verify docs/checksums",
     SRC,
 )
 for m in ("smollm2-360m-instruct", "smollm2-135m-instruct"):

@@ -1,0 +1,40 @@
+{
+  "commit": "9d54930",
+  "date": "2026-12-15T03:00:14+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 2,
+    "torch": "2.11.0+cpu"
+  },
+  "metrics": {
+    "chat_template": {
+      "checked": true,
+      "mismatches": 0,
+      "passed": true
+    },
+    "greedy_generation": {
+      "identical": 3,
+      "new_tokens": 32,
+      "prompts": 5
+    },
+    "logits": {
+      "argmax_agreement": 1.0,
+      "max_abs_diff": 5.435943603515625e-05,
+      "passed": true,
+      "positions": 211,
+      "tolerance": 0.001
+    },
+    "tokenizer": {
+      "mismatches": 0,
+      "passed": true,
+      "texts": 10
+    }
+  },
+  "model": "smollm2-360m-instruct",
+  "name": "real_checks_360m",
+  "params": {},
+  "weights": "real"
+}

@@ -32,7 +32,7 @@ run(f"git clone {bundle} {W}/src")
 SRC = f"{W}/src"
 py = sys.executable
 run(f"{py} -m pip install -q regex && {py} -m pip install -q -e . --no-deps", SRC)
-r = run(f"{py} scripts/download_weights.py --model smollm2-360m-instruct --dest {W}/weights", SRC)
+r = run(f"{py} scripts/download_weights.py --model smollm2-360m-instruct --dest {W}/weights --verify docs/checksums", SRC)
 MODEL = f"{W}/weights/smollm2-360m-instruct"
 if not os.path.exists(f"{MODEL}/model.safetensors"):
     json.dump(

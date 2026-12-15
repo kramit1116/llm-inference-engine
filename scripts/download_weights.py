@@ -5,14 +5,16 @@
 
 Without --verify it writes `SHA256SUMS` next to the files. With --verify DIR it compares against
 DIR/<model>.sha256 and fails on any difference. Both models are Apache-2.0 (see docs/models.md).
-The build session cannot reach huggingface.co, so the pinned revisions and checksums are recorded by the
-first Kaggle run (results/real_checks_*.json, docs/checksums/) and are PENDING until then.
+The pin is the sha256 of every file (docs/checksums/, recorded by the Kaggle run on 2026-12-15 and identical
+across two runs): `main` may move, but a download that differs from the recorded digests fails with --verify.
+REVISION also records the commit the host reports, when it sends one.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import shutil
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -28,7 +30,7 @@ FILES = [
     "tokenizer_config.json",
     "generation_config.json",
 ]
-# Filled in after the first real run; "main" until then (so a download today is NOT reproducible).
+# Not pinned by name (the first runs recorded only "main"); the checksums in docs/checksums are the pin.
 REVISIONS: dict[str, str] = {}
 
 
@@ -45,20 +47,23 @@ def download(model: str, dest: Path, revision: str | None = None) -> Path:
     rev = revision or REVISIONS.get(model, "main")
     out = dest / model
     out.mkdir(parents=True, exist_ok=True)
+    commit = ""
     for name in FILES:
         target = out / name
         if target.exists():
             continue
         url = f"https://huggingface.co/{repo}/resolve/{rev}/{name}"
         try:
-            urllib.request.urlretrieve(url, target)  # noqa: S310 - fixed https host
+            with urllib.request.urlopen(url) as resp, target.open("wb") as fh:  # noqa: S310 - fixed https host
+                commit = commit or resp.headers.get("X-Repo-Commit", "")  # the commit that "main" resolved to
+                shutil.copyfileobj(resp, fh)
         except urllib.error.HTTPError as exc:
             if name == "generation_config.json" and exc.code == 404:
                 continue  # optional
             raise
     lines = [f"{sha256_of(out / n)}  {n}" for n in FILES if (out / n).exists()]
     (out / "SHA256SUMS").write_text("\n".join(lines) + "\n")
-    (out / "REVISION").write_text(f"{repo}@{rev}\n")
+    (out / "REVISION").write_text(f"{repo}@{rev}\n" + (f"commit {commit}\n" if commit else ""))
     return out
 
 

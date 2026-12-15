@@ -1,0 +1,77 @@
+{
+  "commit": "9d54930",
+  "date": "2026-12-15T03:19:23+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 4,
+    "torch": "2.11.0+cpu"
+  },
+  "metrics": {
+    "rows": [
+      {
+        "batch": 1,
+        "ours": {
+          "seconds": {
+            "max": 3.5615286320000905,
+            "mean": 3.4973912206666378,
+            "median": 3.4741116109998984,
+            "min": 3.456533418999925,
+            "n": 3.0,
+            "p95": 3.5527869299000714
+          },
+          "tok_s_median": 9.21098789649707
+        },
+        "ours_over_transformers": 0.9539183941319017,
+        "transformers": {
+          "seconds": {
+            "max": 3.3956962339998427,
+            "mean": 3.3398287853332627,
+            "median": 3.314018969000017,
+            "min": 3.3097711529999287,
+            "n": 3.0,
+            "p95": 3.38752850749986
+          },
+          "tok_s_median": 9.65594955832609
+        }
+      },
+      {
+        "batch": 8,
+        "ours": {
+          "seconds": {
+            "max": 10.436603447000152,
+            "mean": 10.34669923633343,
+            "median": 10.324492079000038,
+            "min": 10.279002183000102,
+            "n": 3.0,
+            "p95": 10.425392310200142
+          },
+          "tok_s_median": 24.795408630387023
+        },
+        "ours_over_transformers": 0.774513531301417,
+        "transformers": {
+          "seconds": {
+            "max": 8.115831770000113,
+            "mean": 8.02276152699998,
+            "median": 7.996458818999827,
+            "min": 7.955993992000003,
+            "n": 3.0,
+            "p95": 8.103894474900084
+          },
+          "tok_s_median": 32.01417099675875
+        }
+      }
+    ]
+  },
+  "model": "smollm2-360m",
+  "name": "cpu_offline_vs_transformers",
+  "params": {
+    "new_tokens": 32,
+    "prompt_len": 64,
+    "repeats": 3,
+    "transformers_version": "5.20.2"
+  },
+  "weights": "random"
+}

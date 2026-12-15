@@ -1,0 +1,43 @@
+{
+  "commit": "9d54930",
+  "date": "2026-12-15T03:13:42+00:00",
+  "dtype": "fp32",
+  "hardware": {
+    "cpu_count": 4,
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "threads": 2,
+    "torch": "2.11.0+cpu"
+  },
+  "metrics": {
+    "rows": [
+      {
+        "greedy_agreement": 1.0,
+        "perplexity": 17.836800059935552,
+        "variant": "fp32",
+        "weight_mb": 1447.28448
+      },
+      {
+        "greedy_agreement": 0.984375,
+        "perplexity": 17.836043455673572,
+        "variant": "int8",
+        "weight_mb": 504.672
+      },
+      {
+        "greedy_agreement": 0.6953125,
+        "perplexity": 23.149465194018084,
+        "variant": "int4_g128",
+        "weight_mb": 364.46592
+      }
+    ]
+  },
+  "model": "smollm2-360m-instruct",
+  "name": "s7_quant_quality_real",
+  "params": {
+    "agreement_prompts": 16,
+    "text": "eval_text.txt",
+    "tokens": 4096,
+    "window": 512
+  },
+  "weights": "real"
+}
