@@ -62,7 +62,7 @@ Each step is tested to give the same tokens as the step before it.
 | S5 | paged KV with preemption by recompute | 12 concurrent requests instead of 2 in the same memory; the gather costs 9% to 45% per step; 52 preemptions show the policy needs a watermark | `docs/paged-kv.md` |
 | S6 | prefix caching | with a shared 256-token system prompt, 87% of prompt tokens come from the cache and p50 TTFT drops from 6.2 s to 0.16 s; no gain, and no real loss, without sharing | `docs/prefix-caching.md` |
 | S7 | int8 / int4 weights | memory 1,447 MB to 505 MB (int8) and 364 MB (int4); **decoding is slower on CPU** (1.9x and 4.3x) because weights are expanded on every token. Perplexity on 4,096 tokens of real text (360M): fp32 17.84, int8 17.84 (greedy agreement 98%), int4 group 128 23.15 (agreement 70%) | `docs/quantization.md` |
-| S8 | speculative decoding with exact rejection sampling | exactness is tested (distribution tests, greedy equality). With SmolLM2-135M drafting for 360M on CPU the acceptance is 44% to 63%, and it is still **slower** than the target alone (0.69x to 0.84x): the draft is not cheap enough relative to the target at this size. Random unrelated models give the overhead floor of 0.28x to 0.49x | `docs/speculative.md` |
+| S8 | speculative decoding with exact rejection sampling | exactness is tested (distribution tests, greedy equality). With SmolLM2-135M drafting for 360M on CPU the acceptance is 44% to 63%, and it is still **slower** than the target alone (0.72x to 0.84x): the draft is not cheap enough relative to the target at this size. Random unrelated models give the overhead floor of 0.28x to 0.49x | `docs/speculative.md` |
 | server | OpenAI API, SSE, cancellation, 429, fairness, metrics | tested end to end with the `openai` client | `docs/server.md` |
 
 Against `transformers` on CPU (`docs/benchmarks.md`): offline, batch 1 is the same speed (17.0 against 16.5
@@ -79,13 +79,12 @@ batching and scheduling are worth, not that this engine beats a tuned server.
 | argmax agreement with `transformers` | 100% | 100% |
 | tokenizer equals `tokenizers` on 10 texts | yes | yes |
 | chat template equals the reference rendering | yes | yes |
-| greedy generation identical to `transformers` (32 new tokens, 5 prompts) | 3 of 5 | 4 of 5 |
+| greedy generation identical to `transformers` (32 new tokens, 5 prompts) | 5 of 5 | 5 of 5 |
 
-The greedy mismatches (prompts 0 and 3 for 360M, prompt 0 for 135M) are a flaw in the check, not in the engine. The first
-kernel run's log shows the first difference at a position where our token is 2 (the end-of-sequence token) and the reference's is 198
-(a newline), with the logits at that position equal to 1.5e-5 and the reference's margin 0.6 (not a near-tie). The check asked the reference
-for `min_new_tokens=32`, which forbids the end token, so a prompt whose greedy decoding wants to stop "differed". The check now lets both stop at the end
-token (`benchmarks/real_weight_checks.py`); the table's 3 of 5 and 4 of 5 are from the old check, and a rerun is submitted.
+An earlier version of the greedy check forced the reference to produce 32 tokens (`min_new_tokens=32`), which forbids the end token,
+so prompts whose greedy decoding wants to stop showed up as 3 of 5 and 4 of 5 "differences" although the logits were equal
+(1.5e-5 at the first differing position). The check now lets both sides stop at the end token (`benchmarks/real_weight_checks.py`);
+the rerun on 2026-12-15 (commit 0b5a001) gives 5 of 5 identical for both models.
 
 ### GPU (Tesla T4)
 

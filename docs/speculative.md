@@ -57,12 +57,12 @@ on Kaggle. Until that run is in `results/`, this repo makes no claim about specu
 
 ## Real weights: SmolLM2-135M drafting for SmolLM2-360M
 
-Kaggle CPU kernel, fp32, 4 threads, 6 prompts of 48 new tokens, `results/s8_speculative_real.json`, 2026-12-15:
+Kaggle CPU kernel (rerun, commit 0b5a001), fp32, 4 threads, 6 prompts of 48 new tokens, `results/s8_speculative_real.json`, 2026-12-15:
 
 | temperature | k | acceptance | tokens per target pass (measured / formula) | speculative vs target alone |
 |---|---|---|---|---|
-| 0 | 2 | 60% | 2.20 / 1.96 | 0.78x |
-| 0 | 4 | 44% | 2.78 / 1.77 | 0.69x |
+| 0 | 2 | 60% | 2.20 / 1.96 | 0.81x |
+| 0 | 4 | 44% | 2.78 / 1.77 | 0.72x |
 | 1.0 | 2 | 63% | 2.26 / 2.03 | 0.84x |
 | 1.0 | 4 | 49% | 2.98 / 1.92 | 0.76x |
 
