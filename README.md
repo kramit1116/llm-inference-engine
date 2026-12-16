@@ -109,6 +109,8 @@ serial transformers, with the same logits. vLLM could not be started in this env
 - Speculative sampling: the emitted distribution equals the target's in a 40,000-trial test.
 - Server: real uvicorn, official client; disconnects free KV blocks; 429 under overload; two-tenant flood.
 
+Verified in CI: [run on main](https://github.com/kramit1116/llm-inference-engine/actions/runs/49739569999) (tests, plus the Docker image build and a compose-style smoke check).
+
 ## Limitations
 
 - Llama-architecture models with a byte-level BPE tokenizer only. No rope scaling, no sliding window, no
