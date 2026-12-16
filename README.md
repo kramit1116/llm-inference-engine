@@ -10,11 +10,12 @@ change the output and a benchmark that shows what it buys. An OpenAI-compatible 
 It is a teaching and portfolio project. It is not fast: it has no custom kernels, and being slower than vLLM is
 expected (see `docs/benchmarks.md`).
 
-**What has and has not been measured.** The build session had no Hugging Face and no GPU. Speed numbers below were
-measured on a 4-core CPU with random weights of the SmolLM2 shapes (speed does not depend on weight values). Everything
-that needs the real weights (logit match, quantization quality, speculative acceptance) was measured in a private
+**What has and has not been measured.** Speed numbers below were
+measured on a 4-core CPU with random weights of the SmolLM2 shapes (speed does not depend on weight values); that
+machine had no Hugging Face access and no GPU. Everything
+that needs the real weights (logit match, quantization quality, speculative acceptance) was measured in a
 Kaggle CPU kernel on 2026-12-15 (`kaggle/real_checks`, raw files `results/real_checks_*.json`, `results/s7_quant_quality_real.json`,
-`results/s8_speculative_real.json`). The GPU comparison with vLLM was **not obtained**: vLLM would not start on the Kaggle T4. No pending number is guessed.
+`results/s8_speculative_real.json`). The GPU comparison with vLLM was **not obtained**: vLLM would not start on the Kaggle T4. No number is guessed.
 
 ## Quickstart
 
@@ -83,17 +84,17 @@ batching and scheduling are worth, not that this engine beats a tuned server.
 | chat template equals the reference rendering | yes | yes |
 | greedy generation identical to `transformers` (32 new tokens, 5 prompts) | 5 of 5 | 5 of 5 |
 
-An earlier version of the greedy check forced the reference to produce 32 tokens (`min_new_tokens=32`), which forbids the end token,
-so prompts whose greedy decoding wants to stop showed up as 3 of 5 and 4 of 5 "differences" although the logits were equal
-(1.5e-5 at the first differing position). The check now lets both sides stop at the end token (`benchmarks/real_weight_checks.py`);
-the rerun on 2026-12-15 (commit 0b5a001) gives 5 of 5 identical for both models.
+The greedy check lets both sides stop at the end token (`benchmarks/real_weight_checks.py`). Forcing the reference to
+produce 32 tokens (`min_new_tokens=32`) forbids the end token, so prompts whose greedy decoding wants to stop would show up
+as 3 of 5 and 4 of 5 "differences" although the logits were equal (1.5e-5 at the first differing position). The run on
+2026-12-15 (commit 0b5a001) gives 5 of 5 identical for both models.
 
 ### GPU (Tesla T4)
 
 `results/gpu_online_ours_vs_transformers_t4.json`: at 2 and 6 requests per second the engine delivers 54 and 108 tokens/s, against 23 for
-serial transformers, with the same logits. vLLM could not be started in this environment yet (`docs/benchmarks.md`).
+serial transformers, with the same logits. vLLM could not be started on the T4 (`docs/benchmarks.md`).
 
-### Still pending
+### Not measured
 
 | item | how |
 |---|---|
@@ -125,7 +126,7 @@ Verified in CI: [run on main](https://github.com/kramit1116/llm-inference-engine
 
 `src/llmengine/` the engine; `src/llmengine/server/` the API; `tests/` unit, integration and end-to-end tests;
 `benchmarks/` one script per result; `results/` raw JSON with date, commit, hardware and thread count;
-`docs/` design and one write-up per technique; `kaggle/` the pending real-weight and GPU kernels; `scripts/`
+`docs/` design and one write-up per technique; `kaggle/` the real-weight and GPU kernels; `scripts/`
 download and demo-model scripts.
 
 MIT licence, Amit Kumar Verma.
