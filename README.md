@@ -120,7 +120,7 @@ Verified in CI: [run on main](https://github.com/kramit1116/llm-inference-engine
 - One engine thread, one process. `n > 1`, logprobs, tool calls and authentication are not implemented.
 - Speed numbers come from one 4-core machine with random weights and mostly single runs; treat differences of
   10% as noise. Text quality of the engine has not been evaluated on real weights yet.
-- The GPU code path has never run on a GPU.
+- The GPU code path has run on one GPU only, a Kaggle Tesla T4 (see GPU above).
 
 ## Layout
 
