@@ -10,14 +10,14 @@ Serving a language model well is mostly not about the model. It is about memory 
 with a cheaper model). Engines like vLLM do all of this, but their code is large and fast-moving.
 
 This project builds a small inference engine from scratch, one technique at a time, and measures what each
-technique buys. It is a teaching and portfolio build: it shows that the owner understands how serving works and
-can measure it honestly. It does not try to beat vLLM, and the README says that being slower is expected.
+technique buys. It is a teaching and portfolio build: it shows how serving works and
+measures it honestly. It does not try to beat vLLM, and the README says that being slower is expected.
 
 Fixed assumptions:
 
 - One open model family under 1B parameters, loaded from safetensors. PyTorch is used for tensors and standard
   tensor ops only: attention, RoPE, normalisation, sampling, KV management and the tokenizer are our code.
-- Primary target is CPU (the session). GPU runs happen on a Kaggle T4 through `jobs/`.
+- Primary target is CPU (a 4-core machine). GPU runs happen on a Kaggle T4 (`kaggle/`).
 - No keys. Every test runs from a fresh clone without downloading weights (section 3.1).
 - Being correct first: each optimisation has a test that its output equals the plain path's output.
 
@@ -57,15 +57,14 @@ Fixed assumptions:
 - **Target:** SmolLM2-360M-Instruct (Apache-2.0). **Draft for speculative decoding:** SmolLM2-135M-Instruct, same
   tokenizer. Both are Llama-architecture (GQA, RoPE, RMSNorm, SwiGLU, tied embeddings). Licences and checksums
   recorded in `docs/models.md`.
-- **Where weights come from:** a download script with pinned revision and sha256. The build session cannot reach
-  Hugging Face (blocked by the environment's network policy), but Kaggle kernels can. So:
+- **Where weights come from:** a download script with pinned revision and sha256. The CPU machine used for the
+  benchmarks cannot reach Hugging Face, but Kaggle kernels can. So:
   - unit tests and CI use small random configs: `transformers` builds the reference model with random weights,
     saves it as safetensors, and our loader and model must match its logits. No download needed;
-  - CPU speed benchmarks in the session use random weights with the real model's shapes (rule 4);
+  - CPU speed benchmarks on that machine use random weights with the real model's shapes (rule 4);
   - real-weight checks (logit match, tokenizer equality on the real vocabulary, quantization quality,
     speculative acceptance, real-text throughput on CPU, and the vLLM comparison on GPU) run in Kaggle kernels.
-  If the owner later allows `huggingface.co` in the environment's network settings, the same scripts run in
-  the session too. That is optional, not a blocker.
+  With access to `huggingface.co`, the same scripts run on a local machine too.
 - **Tolerance:** fp32 on CPU, max absolute logit difference at most 1e-3 over 128-token sequences and identical
   argmax at every position; fp16 on GPU, at most 5e-2 and identical greedy output for 64 tokens on the test
   prompts (reported, not hidden, where fp16 diverges).
@@ -140,7 +139,7 @@ Notes that matter for honest numbers:
 
 | Risk | Effect | What we do |
 |---|---|---|
-| No Hugging Face access in the session | real weights unavailable here | random-weight tests and benchmarks here; real-weight runs in Kaggle (3.1) |
+| No Hugging Face access on the CPU machine | real weights unavailable there | random-weight tests and benchmarks here; real-weight runs in Kaggle (3.1) |
 | Current vLLM releases may not support the T4 (compute 7.5) or Kaggle's CUDA | no GPU comparison | check vLLM's docs at build time; pin a version that supports the T4 and record it; if none works, report the GPU comparison against `transformers` only and say why |
 | Python scheduler overhead dominates small models | continuous batching gains look small | measure step overhead separately; explain |
 | int4 slower than fp32 on CPU | looks like a failure | report memory and speed separately and explain (3.3) |
@@ -162,7 +161,7 @@ Notes that matter for honest numbers:
 | M7 | S7 int8 / int4 | perplexity and agreement numbers saved (real weights in Kaggle); memory and speed saved |
 | M8 | S8 speculative decoding | greedy output equal to the target alone; a distribution test on a tiny vocabulary shows sampling unchanged; acceptance and speedup saved |
 | M9 | Server: OpenAI API, streaming, cancellation, queue limits, fairness, metrics, logs, Dockerfile | e2e tests with the `openai` Python client; disconnect frees blocks; 429 above the limit; two-tenant fairness test |
-| M10 | CPU vs `transformers` and Kaggle GPU vs vLLM, docs per technique, README with diagram and a recording of streaming, CI | every README number traceable to a `results/` file; CI green on `claude/ci` in under 10 minutes |
+| M10 | CPU vs `transformers` and Kaggle GPU vs vLLM, docs per technique, README with diagram and a recording of streaming, CI | every README number traceable to a `results/` file; CI green on main in under 10 minutes |
 
 ## 8. Interview angles the design must support
 
@@ -171,12 +170,11 @@ helps concurrency but costs per-step time; how prefix hashing works and why it n
 quantization helps memory-bound decoding on GPU more than on CPU; why rejection sampling keeps the target
 distribution exact; where vLLM's speed comes from that this engine does not have.
 
-## 9. Open questions (decided during the build, recorded here)
+## 9. Open questions
 
 - vLLM version that runs on the Kaggle T4 (M10): still open. `kaggle/vllm_compare` tries 0.10.2, 0.11.2 and
-  0.14.1 in separate virtualenvs and records every attempt; the docs site was not reachable from the build
-  session, so the support matrix could not be read in advance.
-- Whether PyTorch's int8/int4 matmul ops are usable on the session's CPU (M7): not tried. S7 dequantizes per
+  0.14.1 in separate virtualenvs and records every attempt; the support matrix could not be read in advance.
+- Whether PyTorch's int8/int4 matmul ops are usable on the benchmark CPU (M7): not tried. S7 dequantizes per
   layer, and the benchmark shows what that costs.
 
 ## 10. What failed, and what changed from the plan
@@ -198,7 +196,7 @@ distribution exact; where vLLM's speed comes from that this engine does not have
   reasoned, not isolated by separate measurements.
 - **GPU path:** the engine places tensors on the model's device, but this has never run on a GPU. The first
   Kaggle run is expected to find problems; fixing them is part of the measure stage.
-- **Review round 1 found server bugs the unit tests missed:** (1) any exception for one request inside the engine
+- **Server bugs the unit tests missed:** (1) any exception for one request inside the engine
   thread (an id outside the vocabulary, an out-of-range seed, a request too big for the KV pool) killed the only
   engine thread, and later requests then queued forever; (2) the quadratic BPE merge plus tokenizing on the event loop
   let one long word stall the whole server; (3) a non-streaming client that hung up was not noticed. All three are
