@@ -1,5 +1,7 @@
 # llm-inference-engine
 
+[![CI](https://github.com/kramit1116/llm-inference-engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kramit1116/llm-inference-engine/actions/workflows/ci.yml)
+
 A small LLM inference engine written from scratch to show how serving works: a Llama-family model with its own
 attention, RoPE, normalisation, sampler and byte-level BPE tokenizer (PyTorch is used for tensors only), and the
 serving techniques that make real engines fast, added one at a time, each with a test that proves it does not
